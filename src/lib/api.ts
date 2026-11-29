@@ -485,3 +485,39 @@ export async function deleteEquipment(token: string, id: number): Promise<void> 
     );
   }
 }
+
+export type EquipmentHistoryEvent = {
+  loanId: number;
+  eventType: "RETIRADA" | "DEVOLUCAO" | string;
+  eventDate: string;
+  studentName: string;
+  professorName: string;
+  quantity: number;
+};
+
+export async function getEquipmentHistory(
+  token: string,
+  id: number,
+  params: { page?: number; size?: number } = {},
+): Promise<Page<EquipmentHistoryEvent>> {
+  const query = new URLSearchParams({
+    page: String(params.page ?? 0),
+    size: String(params.size ?? 100),
+  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/equipment/${id}/history?${query.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError("Erro ao carregar o histórico. Tente novamente.", response.status);
+  }
+  return response.json();
+}

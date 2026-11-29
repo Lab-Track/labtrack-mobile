@@ -33,6 +33,7 @@ const assets = {
     back: require("@/assets/images/dados-emprestimo/icon-back-dark.svg"),
     item: require("@/assets/images/detalhe-equipamento/icon-item-dark.svg"),
     status: require("@/assets/images/detalhe-equipamento/icon-status-dark.svg"),
+    history: require("@/assets/images/detalhe-equipamento/icon-history-dark.svg"),
     radioOff: require("@/assets/images/detalhe-equipamento/icon-radio-off-dark.svg"),
   },
   light: {
@@ -40,6 +41,7 @@ const assets = {
     back: require("@/assets/images/dados-emprestimo/icon-back-light.svg"),
     item: require("@/assets/images/detalhe-equipamento/icon-item-light.svg"),
     status: require("@/assets/images/detalhe-equipamento/icon-status-light.svg"),
+    history: require("@/assets/images/detalhe-equipamento/icon-history-light.svg"),
     radioOff: require("@/assets/images/detalhe-equipamento/icon-radio-off-light.svg"),
   },
 };
@@ -228,6 +230,9 @@ export default function DetalheDoEquipamento() {
   const cardStyle = isDark
     ? { backgroundColor: colors.card, borderColor: "rgba(255,255,255,0.1)", borderWidth: 1 }
     : [{ backgroundColor: "#ffffff" }, styles.shadow];
+  const secondaryButtonStyle = isDark
+    ? { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.14)", borderWidth: 1 }
+    : [{ backgroundColor: "#ffffff" }, styles.shadow];
   const labelColor = isDark ? "rgba(255,255,255,0.55)" : "rgba(15,23,42,0.5)";
   const divider = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.07)";
 
@@ -334,12 +339,7 @@ export default function DetalheDoEquipamento() {
 
             {canChangeStatus && (
               <Pressable
-                style={[
-                  styles.button,
-                  isDark
-                    ? { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.14)", borderWidth: 1 }
-                    : [{ backgroundColor: "#ffffff" }, styles.shadow],
-                ]}
+                style={[styles.button, secondaryButtonStyle]}
                 onPress={openStatusSheet}
                 accessibilityRole="button"
               >
@@ -348,16 +348,31 @@ export default function DetalheDoEquipamento() {
               </Pressable>
             )}
 
-            {hasActiveLoan && (
+            <View style={styles.buttonRow}>
               <Pressable
-                style={[styles.button, styles.primaryButton]}
-                onPress={handleReturn}
+                style={[styles.button, styles.flex1, secondaryButtonStyle]}
+                onPress={() =>
+                  router.push({
+                    pathname: "/historico-equipamento",
+                    params: { equipmentId: String(equipment.id), equipmentName: equipment.nome },
+                  })
+                }
                 accessibilityRole="button"
               >
-                <Image source={swapIcon} style={styles.icon15} />
-                <Text style={[styles.buttonLabel, { color: "#ffffff" }]}>Devolver</Text>
+                <Image source={img.history} style={styles.icon15} />
+                <Text style={[styles.buttonLabel, { color: colors.title }]}>Histórico</Text>
               </Pressable>
-            )}
+              {hasActiveLoan && (
+                <Pressable
+                  style={[styles.button, styles.flex1, styles.primaryButton]}
+                  onPress={handleReturn}
+                  accessibilityRole="button"
+                >
+                  <Image source={swapIcon} style={styles.icon15} />
+                  <Text style={[styles.buttonLabel, { color: "#ffffff" }]}>Devolver</Text>
+                </Pressable>
+              )}
+            </View>
 
             {canChangeStatus && equipment.status !== "INATIVO" && (
               <Pressable
@@ -621,6 +636,13 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 14,
     borderRadius: 999,
+  },
+  buttonRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  flex1: {
+    flex: 1,
   },
   primaryButton: {
     backgroundColor: "#6f4de8",
