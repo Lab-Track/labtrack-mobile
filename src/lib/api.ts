@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
 
 export type LoginResponse = {
@@ -196,12 +198,22 @@ export async function getStudentByRegistration(
   return response.json();
 }
 
+export type ActiveLoanItem = {
+  loanItemId: number;
+  equipmentId: number;
+  equipmentName: string;
+  checkoutPhoto: string | null;
+  checkoutCondition: string | null;
+  itemStatus: string;
+};
+
 export type ActiveLoan = {
   loanId: number;
   checkoutDate: string;
   expectedReturnDate: string;
   extendedDate: string | null;
   loanStatus: string;
+  items?: ActiveLoanItem[];
 };
 
 export async function getStudentActiveLoans(
@@ -228,6 +240,13 @@ export async function getStudentActiveLoans(
   return response.json();
 }
 
+/** Converte o caminho salvo pela API (ex.: "/uploads/...") numa URL que o app consegue exibir. */
+export function resolvePhotoUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//.test(path)) return path;
+  return `${API_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+}
+
 async function extractErrorMessage(response: Response, fallback: string): Promise<string> {
   try {
     const body = await response.json();
@@ -241,11 +260,18 @@ async function extractErrorMessage(response: Response, fallback: string): Promis
 /** Faz upload de uma foto (URI local do expo-image-picker) e retorna a URL pública salva. */
 export async function uploadPhoto(token: string, photoUri: string): Promise<string> {
   const form = new FormData();
-  const filename = photoUri.split("/").pop() ?? "foto.jpg";
-  const extension = filename.split(".").pop()?.toLowerCase();
-  const mimeType = extension === "png" ? "image/png" : "image/jpeg";
-  // @ts-expect-error RN aceita esse formato de arquivo em FormData, mas o tipo padrão do DOM não.
-  form.append("foto", { uri: photoUri, name: filename, type: mimeType });
+  if (Platform.OS === "web") {
+    // No navegador o expo-image-picker devolve uma URL blob:, e o FormData do DOM só aceita Blob/File.
+    const blob = await (await fetch(photoUri)).blob();
+    const extension = blob.type === "image/png" ? "png" : "jpg";
+    form.append("foto", blob, `foto.${extension}`);
+  } else {
+    const filename = photoUri.split("/").pop() ?? "foto.jpg";
+    const extension = filename.split(".").pop()?.toLowerCase();
+    const mimeType = extension === "png" ? "image/png" : "image/jpeg";
+    // @ts-expect-error RN aceita esse formato de arquivo em FormData, mas o tipo padrão do DOM não.
+    form.append("foto", { uri: photoUri, name: filename, type: mimeType });
+  }
 
   let response: Response;
   try {
@@ -352,6 +378,57 @@ export async function createEquipment(token: string, request: EquipmentRequest):
   if (!response.ok) {
     throw new ApiError(
       await extractErrorMessage(response, "Erro ao cadastrar o equipamento. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export type LoanReturnRequest = {
+  quantity: number;
+  returnCondition: string;
+  returnPhoto: string;
+  verificationStatus: string;
+  notes?: string;
+};
+
+export type LoanReturnResponse = {
+  loanId: number;
+  loanStatus: string;
+  remainingQuantity: number;
+  returnedLoanItemIds: number[];
+  returnDate: string;
+  overdue: boolean;
+};
+
+export async function returnLoan(
+  token: string,
+  loanId: number,
+  request: LoanReturnRequest,
+): Promise<LoanReturnResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/loans/${loanId}/return`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        quantidade: request.quantity,
+        estadoDevolucao: request.returnCondition,
+        fotoDevolucao: request.returnPhoto,
+        verificacaoFuncionamento: request.verificationStatus,
+        observacoes: request.notes,
+      }),
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao registrar a devolução. Tente novamente."),
       response.status,
     );
   }
