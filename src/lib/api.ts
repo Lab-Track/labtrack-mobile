@@ -434,3 +434,54 @@ export async function returnLoan(
   }
   return response.json();
 }
+
+export async function updateEquipmentStatus(
+  token: string,
+  id: number,
+  status: EquipmentStatus,
+  reason?: string,
+): Promise<Equipment> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/equipment/${id}/status`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ status, motivo: reason }),
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao alterar o status. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export async function deleteEquipment(token: string, id: number): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/equipment/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao excluir o equipamento. Tente novamente."),
+      response.status,
+    );
+  }
+}

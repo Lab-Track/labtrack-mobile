@@ -256,7 +256,13 @@ function EquipmentCard({
   const subtitle = item.qtdTotal > 1 ? `${item.qtdTotal} un. · ${item.qtdDisponivel} disp.` : item.codigo;
 
   return (
-    <Pressable style={[cardStyle, styles.itemCard]} accessibilityRole="button">
+    <Pressable
+      style={[cardStyle, styles.itemCard]}
+      onPress={() =>
+        router.push({ pathname: "/detalhe-equipamento", params: { equipmentId: String(item.id) } })
+      }
+      accessibilityRole="button"
+    >
       <Image source={img.item} style={styles.itemIcon} />
       <View style={styles.itemInfo}>
         <Text style={[styles.itemName, { color: colors.title }]} numberOfLines={1}>

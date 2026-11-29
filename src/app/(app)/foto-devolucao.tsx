@@ -78,7 +78,7 @@ export default function FotoDeDevolucao() {
       next.quantity = `Só ${loanQuantity === 1 ? "há 1 unidade emprestada" : `há ${loanQuantity} unidades emprestadas`}.`;
     }
     setErrors(next);
-    if (next.photo || next.quantity) return;
+    if (!photoUri || next.photo || next.quantity) return;
 
     router.push({
       pathname: "/resumo-devolucao",
@@ -91,7 +91,7 @@ export default function FotoDeDevolucao() {
         quantity: String(quantity),
         verification,
         observations: observations.trim(),
-        photoUri: photoUri!,
+        photoUri,
       },
     });
   }

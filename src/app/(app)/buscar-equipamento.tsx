@@ -1,11 +1,13 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
+import { LoanPickerModal } from "@/components/loan-picker-modal";
 import { ApiError, listActiveLoans, listEquipment, type Equipment, type Loan } from "@/lib/api";
+import { formatDayMonth, groupLoansByEquipmentName, isOverdue, loansForEquipment, startReturn } from "@/lib/loans";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
 
@@ -48,34 +50,11 @@ type Row = {
   loans: Loan[];
 };
 
-function formatDayMonth(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
 // Cores de Manutenção/Danificado/Inativo não existem no protótipo desta tela (só
 // Disponível/Emprestado/Atrasado/Esgotado foram desenhados) — reaproveita o mesmo
 // padrão de cores já usado na tela de Equipamentos.
-function isOverdue(loan: Loan): boolean {
-  return new Date(loan.expectedReturnDate).getTime() < Date.now();
-}
-
-function startReturn(loan: Loan, equipmentName: string) {
-  router.push({
-    pathname: "/foto-devolucao",
-    params: {
-      loanId: String(loan.loanId),
-      equipmentName,
-      studentName: loan.studentName,
-      studentRegistration: loan.studentRegistrationNumber,
-      loanQuantity: String(loan.quantity),
-      expectedReturnDate: loan.expectedReturnDate,
-    },
-  });
-}
-
 function buildRow(equipment: Equipment, loansByName: Map<string, Loan[]>): Row {
-  const loans = loansByName.get(equipment.nome.trim().toLowerCase()) ?? [];
+  const loans = loansForEquipment(loansByName, equipment.nome);
   if (equipment.status === "DISPONIVEL") {
     return {
       equipment,
@@ -199,19 +178,7 @@ export default function BuscarEquipamento() {
     };
   }, [session, debouncedSearch]);
 
-  const loansByName = useMemo(() => {
-    const map = new Map<string, Loan[]>();
-    for (const loan of loans) {
-      if (!loan.equipmentName) continue;
-      const key = loan.equipmentName.trim().toLowerCase();
-      map.set(key, [...(map.get(key) ?? []), loan]);
-    }
-    // Mais antigo (prazo mais próximo/vencido) primeiro.
-    for (const list of map.values()) {
-      list.sort((a, b) => new Date(a.expectedReturnDate).getTime() - new Date(b.expectedReturnDate).getTime());
-    }
-    return map;
-  }, [loans]);
+  const loansByName = useMemo(() => groupLoansByEquipmentName(loans), [loans]);
 
   const rows = useMemo(
     () => equipment.map((item) => buildRow(item, loansByName)),
@@ -298,42 +265,19 @@ export default function BuscarEquipamento() {
         )}
       </SafeAreaView>
 
-      <Modal visible={!!loanChoice} transparent animationType="fade" onRequestClose={() => setLoanChoice(null)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setLoanChoice(null)}>
-          <Pressable style={[styles.modalCard, { backgroundColor: isDark ? "#171a30" : colors.card }]}>
-            <Text style={[styles.modalTitle, { color: colors.title }]}>Qual empréstimo devolver?</Text>
-            <Text style={[styles.modalBody, { color: colors.subtitle }]} numberOfLines={1}>
-              {loanChoice?.equipment.nome}
-            </Text>
-            {loanChoice?.loans.map((loan) => {
-              const overdue = isOverdue(loan);
-              return (
-                <Pressable
-                  key={loan.loanId}
-                  style={[styles.loanOption, { borderColor: isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.1)" }]}
-                  onPress={() => {
-                    const equipmentName = loanChoice.equipment.nome;
-                    setLoanChoice(null);
-                    startReturn(loan, equipmentName);
-                  }}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.itemName, { color: colors.title }]} numberOfLines={1}>
-                    {loan.studentName} · {loan.studentRegistrationNumber}
-                  </Text>
-                  <Text
-                    style={[styles.itemSubtitle, { color: overdue ? "#e54738" : colors.subtitle }]}
-                    numberOfLines={1}
-                  >
-                    {loan.quantity} {loan.quantity === 1 ? "unidade" : "unidades"} ·{" "}
-                    {overdue ? "atrasado" : `vence ${formatDayMonth(loan.expectedReturnDate)}`}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <LoanPickerModal
+        equipmentName={loanChoice ? loanChoice.equipment.nome : null}
+        loans={loanChoice ? loanChoice.loans : []}
+        onClose={() => setLoanChoice(null)}
+        onSelect={(loan) => {
+          // Sem "!": o React Compiler trata a asserção como garantia de não-nulo e passa a ler
+          // loanChoice.loans durante a renderização, quebrando quando o modal está fechado.
+          if (!loanChoice) return;
+          const equipmentName = loanChoice.equipment.nome;
+          setLoanChoice(null);
+          startReturn(loan, equipmentName);
+        }}
+      />
     </View>
   );
 }
@@ -526,35 +470,5 @@ const styles = StyleSheet.create({
   statusLabel: {
     fontFamily: fonts.regular,
     fontSize: 8,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.4)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-  },
-  modalCard: {
-    width: "100%",
-    maxWidth: 340,
-    borderRadius: 20,
-    padding: 22,
-    gap: 10,
-  },
-  modalTitle: {
-    fontFamily: fonts.semiBold,
-    fontSize: 15.5,
-  },
-  modalBody: {
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  loanOption: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    gap: 2,
   },
 });
