@@ -26,6 +26,7 @@ const assets = {
   },
 };
 const searchIcon = require("@/assets/images/alunos/icon-search.svg");
+const addIcon = require("@/assets/images/equipamentos/icon-add.svg");
 
 /** RN07: abaixo de 50% o aluno fica bloqueado para novos empréstimos. */
 const MIN_RELIABILITY = 50;
@@ -277,6 +278,15 @@ export default function ConsultaPorMatricula() {
         </ScrollView>
       </SafeAreaView>
 
+      <Pressable
+        style={styles.fab}
+        onPress={() => router.push("/cadastrar-aluno")}
+        accessibilityRole="button"
+        accessibilityLabel="Cadastrar aluno"
+      >
+        <Image source={addIcon} style={styles.fabIcon} />
+      </Pressable>
+
       <BottomNavBar active="alunos" />
     </View>
   );
@@ -437,5 +447,20 @@ const styles = StyleSheet.create({
   itemSubtitle: {
     fontFamily: fonts.regular,
     fontSize: 10.5,
+  },
+  fab: {
+    position: "absolute",
+    right: 20,
+    bottom: 96,
+    width: 52,
+    height: 52,
+    borderRadius: 999,
+    backgroundColor: "#6f4de8",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fabIcon: {
+    width: 22,
+    height: 22,
   },
 });

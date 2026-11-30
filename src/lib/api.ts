@@ -198,6 +198,45 @@ export async function getStudentByRegistration(
   return response.json();
 }
 
+export type StudentRequest = {
+  name: string;
+  registrationNumber: string;
+  email: string;
+  phone?: string;
+};
+
+export async function createStudent(token: string, request: StudentRequest): Promise<Student> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/students`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: request.name,
+        registrationNumber: request.registrationNumber,
+        email: request.email,
+        phone: request.phone,
+      }),
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (response.status === 409) {
+    throw new ApiError("Matrícula já cadastrada.", 409);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao cadastrar o aluno. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
 export type ActiveLoanItem = {
   loanItemId: number;
   equipmentId: number;
