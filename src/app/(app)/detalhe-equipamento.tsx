@@ -35,6 +35,7 @@ const assets = {
     status: require("@/assets/images/detalhe-equipamento/icon-status-dark.svg"),
     history: require("@/assets/images/detalhe-equipamento/icon-history-dark.svg"),
     radioOff: require("@/assets/images/detalhe-equipamento/icon-radio-off-dark.svg"),
+    edit: require("@/assets/images/detalhe-equipamento/icon-edit-dark.svg"),
   },
   light: {
     decor: null,
@@ -43,6 +44,7 @@ const assets = {
     status: require("@/assets/images/detalhe-equipamento/icon-status-light.svg"),
     history: require("@/assets/images/detalhe-equipamento/icon-history-light.svg"),
     radioOff: require("@/assets/images/detalhe-equipamento/icon-radio-off-light.svg"),
+    edit: require("@/assets/images/detalhe-equipamento/icon-edit-light.svg"),
   },
 };
 const swapIcon = require("@/assets/images/detalhe-equipamento/icon-swap.svg");
@@ -374,6 +376,32 @@ export default function DetalheDoEquipamento() {
               )}
             </View>
 
+            {hasActiveLoan && loan && (
+              <Pressable
+                style={[styles.button, secondaryButtonStyle]}
+                onPress={() =>
+                  router.push({
+                    pathname: "/editar-emprestimo",
+                    params: {
+                      loanId: String(loan.loanId),
+                      equipmentName: equipment.nome,
+                      studentName: loan.studentName,
+                      studentRegistration: loan.studentRegistrationNumber,
+                      quantity: String(loan.quantity),
+                      professorId: String(loan.professorId),
+                      professorName: loan.professorName,
+                      expectedReturnDate: loan.expectedReturnDate,
+                      notes: loan.notes ?? "",
+                    },
+                  })
+                }
+                accessibilityRole="button"
+              >
+                <Image source={img.edit} style={styles.icon14} />
+                <Text style={[styles.buttonLabel, { color: colors.title }]}>Editar empréstimo</Text>
+              </Pressable>
+            )}
+
             {canChangeStatus && equipment.status !== "INATIVO" && (
               <Pressable
                 style={[styles.button, styles.warningButton]}
@@ -668,6 +696,10 @@ const styles = StyleSheet.create({
   icon15: {
     width: 15,
     height: 15,
+  },
+  icon14: {
+    width: 14,
+    height: 14,
   },
   sheetOverlay: {
     flex: 1,

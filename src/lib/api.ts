@@ -91,15 +91,18 @@ export async function listEquipment(
 
 export type Loan = {
   loanId: number;
+  equipmentId: number | null;
   equipmentName: string;
   quantity: number;
   studentName: string;
   studentRegistrationNumber: string;
+  professorId: number;
   professorName: string;
   technicianName: string;
   checkoutDate: string;
   expectedReturnDate: string;
   loanStatus: string;
+  notes: string | null;
 };
 
 export async function listActiveLoans(token: string): Promise<Loan[]> {
@@ -472,6 +475,53 @@ export async function returnLoan(
   if (!response.ok) {
     throw new ApiError(
       await extractErrorMessage(response, "Erro ao registrar a devolução. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export type LoanUpdateRequest = {
+  professorId: number;
+  expectedReturnDate: string;
+  notes?: string;
+};
+
+export type LoanUpdateResponse = {
+  loanId: number;
+  professorId: number;
+  professorName: string;
+  expectedReturnDate: string;
+  notes: string | null;
+  loanStatus: string;
+};
+
+export async function updateLoan(
+  token: string,
+  loanId: number,
+  request: LoanUpdateRequest,
+): Promise<LoanUpdateResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/loans/${loanId}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        professorId: request.professorId,
+        previsaoDevolucao: request.expectedReturnDate,
+        observacoes: request.notes,
+      }),
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao salvar as alterações. Tente novamente."),
       response.status,
     );
   }
