@@ -21,6 +21,7 @@ const navStudentsInactive = {
   dark: require("@/assets/images/menu/nav-students-dark.svg"),
   light: require("@/assets/images/menu/nav-students-light.svg"),
 };
+const navStudentsActive = require("@/assets/images/alunos/icon-nav-students-active.svg");
 const navAlertsInactive = {
   dark: require("@/assets/images/menu/nav-alerts-dark.svg"),
   light: require("@/assets/images/menu/nav-alerts-light.svg"),
@@ -48,8 +49,15 @@ export function BottomNavBar({ active }: { active: NavTab }) {
           inactiveIcon={navEquipmentInactive[scheme]}
           onPress={() => router.replace("/equipamentos")}
         />
-        {/* Telas 12 (Alunos) e 13 (Alertas) ainda não existem. */}
-        <Image source={navStudentsInactive[scheme]} style={styles.navIcon} />
+        <NavItem
+          label="Alunos"
+          active={active === "alunos"}
+          activeIcon={navStudentsActive}
+          inactiveIcon={navStudentsInactive[scheme]}
+          activeIconStyle={styles.navIconWide}
+          onPress={() => router.replace("/alunos")}
+        />
+        {/* Tela 13 (Alertas) ainda não existe. */}
         <Image source={navAlertsInactive[scheme]} style={styles.navIcon} />
       </View>
     </SafeAreaView>
@@ -61,17 +69,19 @@ function NavItem({
   active,
   activeIcon,
   inactiveIcon,
+  activeIconStyle,
   onPress,
 }: {
   label: string;
   active: boolean;
   activeIcon: number;
   inactiveIcon: number;
+  activeIconStyle?: { width: number; height: number };
   onPress: () => void;
 }) {
   return (
     <Pressable style={styles.navItem} onPress={onPress} accessibilityRole="button">
-      <Image source={active ? activeIcon : inactiveIcon} style={styles.navIcon} />
+      <Image source={active ? activeIcon : inactiveIcon} style={active && activeIconStyle ? activeIconStyle : styles.navIcon} />
       {active && <Text style={styles.navLabelActive}>{label}</Text>}
     </Pressable>
   );
@@ -91,6 +101,11 @@ const styles = StyleSheet.create({
   },
   navIcon: {
     width: 24,
+    height: 24,
+  },
+  // O ícone ativo de Alunos no protótipo é mais largo (32×24).
+  navIconWide: {
+    width: 32,
     height: 24,
   },
   navLabelActive: {
