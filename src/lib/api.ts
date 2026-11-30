@@ -243,6 +243,10 @@ export async function getStudentActiveLoans(
 /** Converte o caminho salvo pela API (ex.: "/uploads/...") numa URL que o app consegue exibir. */
 export function resolvePhotoUrl(path: string | null | undefined): string | null {
   if (!path) return null;
+  // A API pode salvar a URL completa com o host de quem fez o upload (ex.: http://localhost:8080/uploads/...),
+  // que não funciona no celular. Para fotos servidas pela API, usa sempre o endereço configurado no app.
+  const uploads = path.indexOf("/uploads/");
+  if (uploads >= 0) return `${API_URL}${path.slice(uploads)}`;
   if (/^https?:\/\//.test(path)) return path;
   return `${API_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 }
