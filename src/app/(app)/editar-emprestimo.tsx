@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
 import { ApiError, listProfessors, updateLoan, type Professor } from "@/lib/api";
+import { formatDDMMYYYY, maskDateInput, parseDDMMYYYY } from "@/lib/loans";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
 
@@ -31,23 +32,6 @@ const assets = {
   },
 };
 const saveIcon = require("@/assets/images/foto-estado/icon-register.svg");
-
-function formatDDMMYYYY(date: Date): string {
-  return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
-}
-
-function parseDDMMYYYY(text: string): Date | null {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
-  if (!match) return null;
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  const date = new Date(year, month - 1, day, 23, 59, 59);
-  if (date.getDate() !== day || date.getMonth() !== month - 1 || date.getFullYear() !== year) {
-    return null;
-  }
-  return date;
-}
 
 type Params = {
   loanId: string;
@@ -184,10 +168,11 @@ export default function EditarEmprestimo() {
               <TextInput
                 style={[inputStyle, styles.inputText, { color: colors.inputText }]}
                 value={returnDateText}
-                onChangeText={setReturnDateText}
+                onChangeText={(text) => setReturnDateText(maskDateInput(text))}
                 placeholder="dd/mm/aaaa"
                 placeholderTextColor={colors.placeholder}
                 keyboardType="number-pad"
+                maxLength={10}
               />
             </Field>
 

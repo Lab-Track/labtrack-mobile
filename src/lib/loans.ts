@@ -7,6 +7,36 @@ export function formatDayMonth(iso: string): string {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+export function formatDDMMYYYY(date: Date): string {
+  return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
+}
+
+export function parseDDMMYYYY(text: string): Date | null {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(year, month - 1, day, 23, 59, 59);
+  if (date.getDate() !== day || date.getMonth() !== month - 1 || date.getFullYear() !== year) {
+    return null;
+  }
+  return date;
+}
+
+/**
+ * Insere as barras automaticamente enquanto o técnico digita num teclado numérico (que não tem
+ * "/"), sem deixar ele digitar as próprias barras. Sempre reconstrói a partir só dos dígitos, o
+ * que também faz o backspace remover um dígito de cada vez, do jeito esperado.
+ */
+export function maskDateInput(text: string): string {
+  const digits = text.replace(/\D/g, "").slice(0, 8);
+  const day = digits.slice(0, 2);
+  const month = digits.slice(2, 4);
+  const year = digits.slice(4, 8);
+  return [day, month, year].filter(Boolean).join("/");
+}
+
 export function isOverdue(loan: Loan): boolean {
   return new Date(loan.expectedReturnDate).getTime() < Date.now();
 }
