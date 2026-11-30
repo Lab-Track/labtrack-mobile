@@ -26,6 +26,7 @@ const navAlertsInactive = {
   dark: require("@/assets/images/menu/nav-alerts-dark.svg"),
   light: require("@/assets/images/menu/nav-alerts-light.svg"),
 };
+const navAlertsActive = require("@/assets/images/alertas/icon-nav-alertas-active.svg");
 
 export type NavTab = "home" | "equipamentos" | "alunos" | "alertas";
 
@@ -57,8 +58,14 @@ export function BottomNavBar({ active }: { active: NavTab }) {
           activeIconStyle={styles.navIconWide}
           onPress={() => router.replace("/alunos")}
         />
-        {/* Tela 13 (Alertas) ainda não existe. */}
-        <Image source={navAlertsInactive[scheme]} style={styles.navIcon} />
+        <NavItem
+          label="Alertas"
+          active={active === "alertas"}
+          activeIcon={navAlertsActive}
+          inactiveIcon={navAlertsInactive[scheme]}
+          activeIconStyle={styles.navIconAlerts}
+          onPress={() => router.replace("/alertas")}
+        />
       </View>
     </SafeAreaView>
   );
@@ -106,6 +113,11 @@ const styles = StyleSheet.create({
   // O ícone ativo de Alunos no protótipo é mais largo (32×24).
   navIconWide: {
     width: 32,
+    height: 24,
+  },
+  // O ícone ativo de Alertas no protótipo é 28×24.
+  navIconAlerts: {
+    width: 28,
     height: 24,
   },
   navLabelActive: {
