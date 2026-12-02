@@ -5,7 +5,9 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, Vi
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
+import { LoanPickerModal } from "@/components/loan-picker-modal";
 import { ApiError, listActiveLoans, listEquipment, type Equipment, type Loan } from "@/lib/api";
+import { formatDayMonth, groupLoansByEquipmentName, isOverdue, loansForEquipment, startReturn } from "@/lib/loans";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
 
@@ -44,17 +46,15 @@ type Row = {
   background: string;
   dot: typeof dotAvailable | null;
   subtitle: string;
+  /** Empréstimos ativos deste equipamento (cruzados por nome — a listagem não traz o equipmentId). */
+  loans: Loan[];
 };
-
-function formatDayMonth(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
 
 // Cores de Manutenção/Danificado/Inativo não existem no protótipo desta tela (só
 // Disponível/Emprestado/Atrasado/Esgotado foram desenhados) — reaproveita o mesmo
 // padrão de cores já usado na tela de Equipamentos.
-function buildRow(equipment: Equipment, loansByName: Map<string, Loan>): Row {
+function buildRow(equipment: Equipment, loansByName: Map<string, Loan[]>): Row {
+  const loans = loansForEquipment(loansByName, equipment.nome);
   if (equipment.status === "DISPONIVEL") {
     return {
       equipment,
@@ -62,6 +62,7 @@ function buildRow(equipment: Equipment, loansByName: Map<string, Loan>): Row {
       color: "#00b226",
       background: "rgba(0,178,38,0.15)",
       dot: dotAvailable,
+      loans,
       subtitle:
         equipment.qtdTotal > 1
           ? `${equipment.qtdDisponivel} de ${equipment.qtdTotal} disponíveis`
@@ -77,19 +78,21 @@ function buildRow(equipment: Equipment, loansByName: Map<string, Loan>): Row {
         color: "#e54738",
         background: "rgba(229,71,56,0.15)",
         dot: dotOverdue,
+        loans,
         subtitle: `${equipment.qtdTotal} unidades · ${equipment.qtdDisponivel} disponíveis`,
       };
     }
 
-    const loan = loansByName.get(equipment.nome.trim().toLowerCase());
+    const loan = loans[0];
     if (loan) {
-      const overdue = new Date(loan.expectedReturnDate).getTime() < Date.now();
+      const overdue = isOverdue(loan);
       return {
         equipment,
         label: overdue ? "Atrasado" : "Emprestado",
         color: overdue ? "#e54738" : "#6f4de8",
         background: overdue ? "rgba(229,71,56,0.15)" : "rgba(111,77,232,0.15)",
         dot: overdue ? dotOverdue : dotBorrowed,
+        loans,
         subtitle: `Com ${loan.studentName} · ${overdue ? "atrasado" : `vence ${formatDayMonth(loan.expectedReturnDate)}`}`,
       };
     }
@@ -100,6 +103,7 @@ function buildRow(equipment: Equipment, loansByName: Map<string, Loan>): Row {
       color: "#6f4de8",
       background: "rgba(111,77,232,0.15)",
       dot: dotBorrowed,
+      loans,
       subtitle: equipment.codigo,
     };
   }
@@ -114,6 +118,7 @@ function buildRow(equipment: Equipment, loansByName: Map<string, Loan>): Row {
     equipment,
     ...status,
     dot: null,
+    loans,
     subtitle: equipment.codigo,
   };
 }
@@ -126,37 +131,46 @@ export default function BuscarEquipamento() {
 
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [equipment, setEquipment] = useState<Equipment[]>([]);
-  const [loans, setLoans] = useState<Loan[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{
+    key: string;
+    equipment: Equipment[];
+    loans: Loan[];
+    error: string | null;
+  } | null>(null);
+  const [loanChoice, setLoanChoice] = useState<Row | null>(null);
 
   useEffect(() => {
     const timeout = setTimeout(() => setDebouncedSearch(search.trim()), 400);
     return () => clearTimeout(timeout);
   }, [search]);
 
+  // "Carregando" = ainda não chegou resultado para a busca atual.
+  const loading = result?.key !== debouncedSearch;
+  const error = loading ? null : (result?.error ?? null);
+  const equipment = useMemo(() => result?.equipment ?? [], [result]);
+  const loans = useMemo(() => result?.loans ?? [], [result]);
+
   useEffect(() => {
     if (!session) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    const key = debouncedSearch;
 
     Promise.all([
-      listEquipment(session.token, { search: debouncedSearch || undefined, size: 100 }),
+      listEquipment(session.token, { search: key || undefined, size: 100 }),
       listActiveLoans(session.token),
     ])
       .then(([equipmentPage, activeLoans]) => {
         if (cancelled) return;
-        setEquipment(equipmentPage.content);
-        setLoans(activeLoans);
+        setResult({ key, equipment: equipmentPage.content, loans: activeLoans, error: null });
       })
       .catch((e) => {
         if (cancelled) return;
-        setError(e instanceof ApiError ? e.message : "Erro ao carregar equipamentos.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        setResult({
+          key,
+          equipment: [],
+          loans: [],
+          error: e instanceof ApiError ? e.message : "Erro ao carregar equipamentos.",
+        });
       });
 
     return () => {
@@ -164,13 +178,7 @@ export default function BuscarEquipamento() {
     };
   }, [session, debouncedSearch]);
 
-  const loansByName = useMemo(() => {
-    const map = new Map<string, Loan>();
-    for (const loan of loans) {
-      map.set(loan.equipmentName.trim().toLowerCase(), loan);
-    }
-    return map;
-  }, [loans]);
+  const loansByName = useMemo(() => groupLoansByEquipmentName(loans), [loans]);
 
   const rows = useMemo(
     () => equipment.map((item) => buildRow(item, loansByName)),
@@ -244,11 +252,32 @@ export default function BuscarEquipamento() {
               </View>
             }
             renderItem={({ item: row }) => (
-              <EquipmentRow row={row} cardStyle={cardStyle} img={img} scheme={scheme} colors={colors} />
+              <EquipmentRow
+                row={row}
+                cardStyle={cardStyle}
+                img={img}
+                scheme={scheme}
+                colors={colors}
+                onChooseLoan={setLoanChoice}
+              />
             )}
           />
         )}
       </SafeAreaView>
+
+      <LoanPickerModal
+        equipmentName={loanChoice ? loanChoice.equipment.nome : null}
+        loans={loanChoice ? loanChoice.loans : []}
+        onClose={() => setLoanChoice(null)}
+        onSelect={(loan) => {
+          // Sem "!": o React Compiler trata a asserção como garantia de não-nulo e passa a ler
+          // loanChoice.loans durante a renderização, quebrando quando o modal está fechado.
+          if (!loanChoice) return;
+          const equipmentName = loanChoice.equipment.nome;
+          setLoanChoice(null);
+          startReturn(loan, equipmentName);
+        }}
+      />
     </View>
   );
 }
@@ -259,22 +288,28 @@ function EquipmentRow({
   img,
   scheme,
   colors,
+  onChooseLoan,
 }: {
   row: Row;
   cardStyle: (object | false)[];
   img: (typeof assets)["dark"];
   scheme: "dark" | "light";
   colors: { title: string; subtitle: string };
+  onChooseLoan: (row: Row) => void;
 }) {
-  // Emprestado/atrasado/esgotado levariam à tela 9 (devolução), que ainda não existe.
-  const onPress =
-    row.equipment.status === "DISPONIVEL"
-      ? () =>
-          router.push({
-            pathname: "/dados-emprestimo",
-            params: { equipmentId: String(row.equipment.id) },
-          })
-      : undefined;
+  // Disponível → fluxo de empréstimo (tela 7); emprestado/atrasado/esgotado → devolução (tela 9).
+  let onPress: (() => void) | undefined;
+  if (row.equipment.status === "DISPONIVEL") {
+    onPress = () =>
+      router.push({
+        pathname: "/dados-emprestimo",
+        params: { equipmentId: String(row.equipment.id) },
+      });
+  } else if (row.equipment.status === "EMPRESTADO" && row.loans.length === 1) {
+    onPress = () => startReturn(row.loans[0], row.equipment.nome);
+  } else if (row.equipment.status === "EMPRESTADO" && row.loans.length > 1) {
+    onPress = () => onChooseLoan(row);
+  }
 
   return (
     <Pressable style={[cardStyle, styles.itemCard]} onPress={onPress} accessibilityRole="button">
