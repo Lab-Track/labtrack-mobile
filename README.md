@@ -1,56 +1,96 @@
-# Welcome to your Expo app 👋
+# LabTrack — Mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Aplicativo mobile do **LabTrack**, sistema de rastreio de empréstimos de materiais em laboratório, desenvolvido como projeto da disciplina **Projeto e Requisitos de Software** (IFMA).
 
-## Get started
+## Stack
 
-1. Install dependencies
+- [Expo](https://expo.dev) + [React Native](https://reactnative.dev)
+- [Expo Router](https://docs.expo.dev/router/introduction/) — navegação por file-based routing (rotas em `src/app/`)
+- TypeScript
+- ESLint (`eslint-config-expo`)
 
-   ```bash
-   npm install
-   ```
+## Pré-requisitos
 
-2. Start the app
+- [Node.js](https://nodejs.org) 22.x (o projeto está pinado em `22.13.0` via Volta — se usar [Volta](https://volta.sh), a versão certa é selecionada automaticamente)
+- npm (instalado junto com o Node.js)
+- Git
+- App [Expo Go](https://expo.dev/go) no celular (Android/iOS), **ou** Android Studio / Xcode para emulador
+- A [API do LabTrack](https://github.com/LabTrack/labtrack-api) rodando (local ou acessível na rede)
 
-   ```bash
-   npx expo start
-   ```
+## Como clonar o repositório
 
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Via SSH (recomendado, requer chave SSH configurada na sua conta do GitHub e acesso à organização LabTrack):
 
 ```bash
-npm run reset-project
+git clone git@github.com:LabTrack/labtrack-mobile.git
+cd labtrack-mobile
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Instalação
 
-### Other setup steps
+```bash
+npm install
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Configuração do ambiente
 
-## Learn more
+Copie o arquivo de exemplo:
 
-To learn more about developing your project with Expo, look at the following resources:
+```bash
+cp .env.example .env.local
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Variável:
 
-## Join the community
+| Variável | Descrição |
+|---|---|
+| `EXPO_PUBLIC_API_URL` | URL base da API. Padrão (se a variável não for definida): `http://localhost:8080`. |
 
-Join our community of developers creating universal apps.
+**Importante:** `localhost` só funciona quando o app abre no navegador (`npx expo start --web`) ou no emulador iOS. No **Expo Go em um celular físico** e no **emulador Android**, `localhost` aponta para o próprio dispositivo, não para o computador — use o IP da máquina que está rodando a API na rede local (ex.: `http://192.168.0.10:8080`), com celular e computador na mesma rede Wi-Fi. Para descobrir o IP: `ipconfig` (Windows) ou `ifconfig`/`ip a` (Mac/Linux).
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Rodando o projeto
+
+Com a API no ar (veja o README do `labtrack-api`):
+
+```bash
+npx expo start
+```
+
+O terminal mostra um QR code (abra com o Expo Go) e opções para abrir em:
+
+```bash
+npx expo start --android   # emulador ou dispositivo Android
+npx expo start --ios       # simulador iOS
+npx expo start --web       # navegador
+```
+
+## Login de teste
+
+Mesmo técnico de seed usado pela API (migration `V2__seed_test_technician.sql`):
+
+- login: `tecnico.teste`
+- senha: `Senha@123`
+
+## Scripts disponíveis
+
+| Comando | Descrição |
+|---|---|
+| `npm start` | Inicia o servidor de desenvolvimento do Expo |
+| `npm run android` | Abre no emulador/dispositivo Android |
+| `npm run ios` | Abre no simulador iOS |
+| `npm run web` | Abre no navegador |
+| `npm run lint` | Executa o ESLint (`expo lint`) |
+
+## Estrutura de pastas
+
+- `src/app/` — rotas (Expo Router); cada arquivo é uma tela, `_layout.tsx` define navegadores
+- `src/auth/` — sessão e autenticação
+- `src/components/` — componentes reutilizáveis
+- `src/lib/` — client da API e utilitários
+- `src/theme/` — cores, fontes e tema claro/escuro
+
+## Observações
+
+- Se `ios/` e `android/` não existirem na raiz, é esperado — são gerados sob demanda (Continuous Native Generation); não devem ser criados ou editados manualmente.
+- Depois de adicionar uma biblioteca com código nativo, é necessário um development build (`npx expo run:android` / `run:ios`) — o Expo Go só inclui os módulos nativos que já vêm com ele.
+- Use sempre `npx expo install <pacote>` em vez de `npm install` para adicionar dependências — ele resolve a versão compatível com a versão do Expo usada no projeto.
