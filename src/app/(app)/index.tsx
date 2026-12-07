@@ -1,9 +1,13 @@
 import { Image } from "expo-image";
-import { router } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { useSession } from "@/auth/session";
 import { BottomNavBar } from "@/components/bottom-nav-bar";
+import { ApiError, listActiveLoans, listEquipment } from "@/lib/api";
+import { isOverdue } from "@/lib/loans";
 import { palette } from "@/theme/colors";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
@@ -37,26 +41,84 @@ const dotBorrowed = require("@/assets/images/menu/dot-borrowed.svg");
 const dotMaintenance = require("@/assets/images/menu/dot-maintenance.svg");
 const dotInactive = require("@/assets/images/menu/dot-inactive.svg");
 
-// Dados de exemplo até a task "Mobile: listagem de equipamentos integrada à API"
-// (Sprint 5) ligar esta tela a um endpoint de resumo do laboratório.
-const summary = {
-  registered: 14,
-  borrowed: 3,
-  returnsToday: 1,
-  pending: 2,
+type Summary = {
+  cadastrados: number;
+  disponiveis: number;
+  emprestados: number;
+  manutencao: number;
+  inativos: number;
+  // RF04/RN05: empréstimos com prazo vencido, mesma regra da tela de Alertas.
+  emAtraso: number;
 };
 
-const situation: { key: string; label: string; value: number; dot: number | null }[] = [
-  { key: "available", label: "Disponíveis", value: 9, dot: null },
-  { key: "borrowed", label: "Emprestados", value: 3, dot: dotBorrowed },
-  { key: "maintenance", label: "Manutenção", value: 1, dot: dotMaintenance },
-  { key: "inactive", label: "Inativos", value: 1, dot: dotInactive },
-];
+const EMPTY_SUMMARY: Summary = {
+  cadastrados: 0,
+  disponiveis: 0,
+  emprestados: 0,
+  manutencao: 0,
+  inativos: 0,
+  emAtraso: 0,
+};
 
 export default function MenuPrincipal() {
   const { scheme, colors } = useTheme();
+  const { session } = useSession();
   const img = assets[scheme];
   const isDark = scheme === "dark";
+
+  const [result, setResult] = useState<{ summary: Summary; error: string | null } | null>(null);
+  const loading = result === null;
+  const summary = result?.summary ?? EMPTY_SUMMARY;
+  const error = result?.error ?? null;
+
+  const situation: { key: string; label: string; value: number; dot: number | null }[] = [
+    { key: "available", label: "Disponíveis", value: summary.disponiveis, dot: null },
+    { key: "borrowed", label: "Emprestados", value: summary.emprestados, dot: dotBorrowed },
+    { key: "maintenance", label: "Manutenção", value: summary.manutencao, dot: dotMaintenance },
+    { key: "inactive", label: "Inativos", value: summary.inativos, dot: dotInactive },
+  ];
+
+  // Busca ao focar a tela, pra refletir empréstimos/devoluções feitos em outras telas.
+  useFocusEffect(
+    useCallback(() => {
+      if (!session) return;
+      let cancelled = false;
+
+      Promise.all([
+        listEquipment(session.token, { size: 1 }),
+        listEquipment(session.token, { status: "DISPONIVEL", size: 1 }),
+        listEquipment(session.token, { status: "EMPRESTADO", size: 1 }),
+        listEquipment(session.token, { status: "MANUTENCAO", size: 1 }),
+        listEquipment(session.token, { status: "INATIVO", size: 1 }),
+        listActiveLoans(session.token),
+      ])
+        .then(([total, disponivel, emprestado, manutencao, inativo, loans]) => {
+          if (cancelled) return;
+          setResult({
+            summary: {
+              cadastrados: total.totalElements,
+              disponiveis: disponivel.totalElements,
+              emprestados: emprestado.totalElements,
+              manutencao: manutencao.totalElements,
+              inativos: inativo.totalElements,
+              emAtraso: loans.filter(isOverdue).length,
+            },
+            error: null,
+          });
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          setResult((prev) => ({
+            summary: prev?.summary ?? EMPTY_SUMMARY,
+            error: e instanceof ApiError ? e.message : "Erro ao carregar o resumo do laboratório.",
+          }));
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }, [session]),
+  );
 
   const cardStyle = [
     styles.card,
@@ -96,75 +158,86 @@ export default function MenuPrincipal() {
             <Text style={[styles.greetingSubtitle, { color: colors.subtitle }]}>
               Veja o resumo do laboratório
             </Text>
+            {error ? (
+              <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>
+            ) : null}
           </View>
 
-          <View style={styles.statsGrid}>
-            <StatCard
-              style={cardStyle}
-              isDark={isDark}
-              icon={img.registered}
-              iconSize={{ width: 24, height: 24 }}
-              value={summary.registered}
-              label="Equipamentos cadastrados"
-              titleColor={colors.title}
-              subtitleColor={colors.subtitle}
-            />
-            <StatCard
-              style={cardStyle}
-              isDark={isDark}
-              icon={img.borrowed}
-              iconSize={{ width: 24, height: 24 }}
-              value={summary.borrowed}
-              label="Equipamentos emprestados"
-              titleColor={colors.title}
-              subtitleColor={colors.subtitle}
-            />
-            <StatCard
-              style={cardStyle}
-              isDark={isDark}
-              icon={img.returns}
-              iconSize={{ width: 18.857, height: 24 }}
-              value={summary.returnsToday}
-              label="Devoluções hoje"
-              titleColor={colors.title}
-              subtitleColor={colors.subtitle}
-            />
-            <StatCard
-              style={cardStyle}
-              isDark={isDark}
-              icon={img.pending}
-              iconSize={{ width: 21, height: 24 }}
-              value={summary.pending}
-              label="Pendências"
-              titleColor={colors.title}
-              subtitleColor={colors.subtitle}
-            />
-          </View>
-
-          <Text style={[styles.sectionTitle, { color: colors.title }]}>
-            Equipamentos por situação
-          </Text>
-
-          <View style={[cardStyle, styles.chartCard]}>
-            <Image
-              source={img.chart}
-              style={isDark ? styles.chartImageDark : styles.chartImageLight}
-            />
-            <View style={styles.legend}>
-              {situation.map((item) => (
-                <View key={item.key} style={styles.legendRow}>
-                  <Image
-                    source={item.dot ?? img.dotAvailable}
-                    style={styles.legendDot}
-                  />
-                  <Text style={[styles.legendLabel, { color: colors.subtitle }]}>
-                    {item.label}
-                  </Text>
-                  <Text style={[styles.legendValue, { color: colors.title }]}>{item.value}</Text>
-                </View>
-              ))}
+          {loading ? (
+            <View style={styles.loadingState}>
+              <ActivityIndicator color={colors.title} />
             </View>
-          </View>
+          ) : (
+            <>
+              <View style={styles.statsGrid}>
+                <StatCard
+                  style={cardStyle}
+                  isDark={isDark}
+                  icon={img.registered}
+                  iconSize={{ width: 24, height: 24 }}
+                  value={summary.cadastrados}
+                  label="Equipamentos cadastrados"
+                  titleColor={colors.title}
+                  subtitleColor={colors.subtitle}
+                />
+                <StatCard
+                  style={cardStyle}
+                  isDark={isDark}
+                  icon={img.borrowed}
+                  iconSize={{ width: 24, height: 24 }}
+                  value={summary.emprestados}
+                  label="Equipamentos emprestados"
+                  titleColor={colors.title}
+                  subtitleColor={colors.subtitle}
+                />
+                <StatCard
+                  style={cardStyle}
+                  isDark={isDark}
+                  icon={img.returns}
+                  iconSize={{ width: 18.857, height: 24 }}
+                  value={summary.manutencao}
+                  label="Equipamentos em manutenção"
+                  titleColor={colors.title}
+                  subtitleColor={colors.subtitle}
+                />
+                <StatCard
+                  style={cardStyle}
+                  isDark={isDark}
+                  icon={img.pending}
+                  iconSize={{ width: 21, height: 24 }}
+                  value={summary.emAtraso}
+                  label="Pendências"
+                  titleColor={colors.title}
+                  subtitleColor={colors.subtitle}
+                />
+              </View>
+
+              <Text style={[styles.sectionTitle, { color: colors.title }]}>
+                Equipamentos por situação
+              </Text>
+
+              <View style={[cardStyle, styles.chartCard]}>
+                <Image
+                  source={img.chart}
+                  style={isDark ? styles.chartImageDark : styles.chartImageLight}
+                />
+                <View style={styles.legend}>
+                  {situation.map((item) => (
+                    <View key={item.key} style={styles.legendRow}>
+                      <Image
+                        source={item.dot ?? img.dotAvailable}
+                        style={styles.legendDot}
+                      />
+                      <Text style={[styles.legendLabel, { color: colors.subtitle }]}>
+                        {item.label}
+                      </Text>
+                      <Text style={[styles.legendValue, { color: colors.title }]}>{item.value}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </>
+          )}
 
           <Pressable
             style={({ pressed }) => [styles.ctaButton, pressed && { opacity: 0.85 }]}
@@ -275,6 +348,14 @@ const styles = StyleSheet.create({
   greetingSubtitle: {
     fontFamily: fonts.regular,
     fontSize: 12,
+  },
+  errorText: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+  },
+  loadingState: {
+    paddingVertical: 32,
+    alignItems: "center",
   },
   statsGrid: {
     flexDirection: "row",
