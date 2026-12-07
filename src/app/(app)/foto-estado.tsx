@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
 import { ApiError, createLoan, uploadPhoto } from "@/lib/api";
+import { formatDDMMYYYY } from "@/lib/loans";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
 
@@ -25,10 +26,6 @@ const assets = {
 const registerIcon = require("@/assets/images/foto-estado/icon-register.svg");
 const confirmIcon = require("@/assets/images/foto-estado/icon-confirm.svg");
 const successIcon = require("@/assets/images/foto-estado/icon-success.svg");
-
-function formatDDMMYYYY(date: Date): string {
-  return `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`;
-}
 
 export default function FotoDoEstado() {
   const { scheme, colors } = useTheme();
