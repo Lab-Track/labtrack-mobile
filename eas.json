@@ -10,6 +10,9 @@
     },
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://labtrack-api-dev.fabitz.com.br"
+      },
       "android": {
         "buildType": "apk"
       }
