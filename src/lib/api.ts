@@ -167,6 +167,181 @@ export async function listProfessors(token: string): Promise<Professor[]> {
   return response.json();
 }
 
+const FORBIDDEN_MESSAGE = "Seu perfil não tem permissão para esta ação.";
+
+export type ProfessorRequest = {
+  name: string;
+  email: string;
+};
+
+export async function createProfessor(token: string, request: ProfessorRequest): Promise<Professor> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/professors`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ nome: request.name, email: request.email }),
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (response.status === 403) {
+    throw new ApiError(FORBIDDEN_MESSAGE, 403);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao cadastrar o professor. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export type Project = {
+  id: number;
+  nome: string;
+  professorId: number;
+  professorResponsavel: string;
+};
+
+export type ProjectRequest = {
+  name: string;
+  professorId: number;
+};
+
+export async function listProjects(token: string): Promise<Project[]> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/projects`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (response.status === 403) {
+    throw new ApiError(FORBIDDEN_MESSAGE, 403);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao carregar projetos. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export async function getProject(token: string, id: number): Promise<Project> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/projects/${id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (response.status === 403) {
+    throw new ApiError(FORBIDDEN_MESSAGE, 403);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao carregar o projeto. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export async function createProject(token: string, request: ProjectRequest): Promise<Project> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/projects`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ nome: request.name, professorId: request.professorId }),
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (response.status === 403) {
+    throw new ApiError(FORBIDDEN_MESSAGE, 403);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao cadastrar o projeto. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export async function updateProject(token: string, id: number, request: ProjectRequest): Promise<Project> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/projects/${id}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ nome: request.name, professorId: request.professorId }),
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (response.status === 403) {
+    throw new ApiError(FORBIDDEN_MESSAGE, 403);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao salvar o projeto. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+export async function deleteProject(token: string, id: number): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/projects/${id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (response.status === 403) {
+    throw new ApiError(FORBIDDEN_MESSAGE, 403);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao excluir o projeto. Tente novamente."),
+      response.status,
+    );
+  }
+}
+
 export type Student = {
   id: number;
   name: string;

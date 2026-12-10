@@ -134,10 +134,24 @@ export default function Equipamentos() {
 
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: colors.title }]}>Equipamentos</Text>
-          <Text style={[styles.headerSubtitle, { color: colors.subtitle }]}>
-            {total} {total === 1 ? "item" : "itens"}
-          </Text>
+          <View style={styles.headerInfo}>
+            <Text style={[styles.headerTitle, { color: colors.title }]}>Equipamentos</Text>
+            <Text style={[styles.headerSubtitle, { color: colors.subtitle }]}>
+              {total} {total === 1 ? "item" : "itens"}
+            </Text>
+          </View>
+          <Pressable
+            style={[
+              styles.filterChip,
+              { backgroundColor: colors.card, borderColor: colors.cardBorder },
+              !isDark && styles.cardShadow,
+            ]}
+            onPress={() => router.push("/projetos")}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <Text style={[styles.filterLabel, { color: colors.title }]}>Projetos</Text>
+          </Pressable>
         </View>
 
         <View style={styles.listHeader}>
@@ -301,9 +315,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 14,
+  },
+  headerInfo: {
     gap: 2,
   },
   headerTitle: {
