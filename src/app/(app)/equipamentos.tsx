@@ -14,7 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
 import { BottomNavBar } from "@/components/bottom-nav-bar";
-import { ApiError, listEquipment, type Equipment, type EquipmentStatus } from "@/lib/api";
+import { ApiError, listEquipment, resolvePhotoUrl, type Equipment, type EquipmentStatus } from "@/lib/api";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
 
@@ -254,6 +254,7 @@ function EquipmentCard({
 }) {
   const status = STATUS_CONFIG[item.status];
   const subtitle = item.qtdTotal > 1 ? `${item.qtdTotal} un. · ${item.qtdDisponivel} disp.` : item.codigo;
+  const photoUrl = resolvePhotoUrl(item.fotoUrl);
 
   return (
     <Pressable
@@ -263,7 +264,17 @@ function EquipmentCard({
       }
       accessibilityRole="button"
     >
-      <Image source={img.item} style={styles.itemIcon} />
+      {photoUrl ? (
+        <Image
+          source={{ uri: photoUrl }}
+          placeholder={img.item}
+          style={[styles.itemIcon, styles.itemPhoto]}
+          contentFit="cover"
+          recyclingKey={String(item.id)}
+        />
+      ) : (
+        <Image source={img.item} style={styles.itemIcon} />
+      )}
       <View style={styles.itemInfo}>
         <Text style={[styles.itemName, { color: colors.title }]} numberOfLines={1}>
           {item.nome}
@@ -396,6 +407,9 @@ const styles = StyleSheet.create({
   itemIcon: {
     width: 40,
     height: 40,
+  },
+  itemPhoto: {
+    borderRadius: 10,
   },
   itemInfo: {
     flex: 1,
