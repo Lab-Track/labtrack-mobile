@@ -1,3 +1,4 @@
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Platform } from "react-native";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
@@ -303,20 +304,42 @@ async function extractErrorMessage(response: Response, fallback: string): Promis
   return fallback;
 }
 
+/** Lado maior máximo da foto enviada: fotos de celular passam fácil do limite de 5MB da API. */
+const MAX_PHOTO_DIMENSION = 1600;
+
+/** Reduz e recomprime a foto em JPEG, deixando o arquivo bem abaixo do limite da API. */
+async function preparePhoto(photoUri: string): Promise<string> {
+  const context = ImageManipulator.manipulate(photoUri, {
+    maxWidth: MAX_PHOTO_DIMENSION,
+    maxHeight: MAX_PHOTO_DIMENSION,
+  });
+  const rendered = await context.renderAsync();
+  const result = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 });
+  return result.uri;
+}
+
 /** Faz upload de uma foto (URI local do expo-image-picker) e retorna a URL pública salva. */
 export async function uploadPhoto(token: string, photoUri: string): Promise<string> {
+  let uri: string;
+  try {
+    uri = await preparePhoto(photoUri);
+  } catch {
+    // Se o processamento falhar, envia a original (a API continua validando o tamanho).
+    uri = photoUri;
+  }
+
   const form = new FormData();
   if (Platform.OS === "web") {
-    // No navegador o expo-image-picker devolve uma URL blob:, e o FormData do DOM só aceita Blob/File.
-    const blob = await (await fetch(photoUri)).blob();
+    // No navegador a URI é blob:/data:, e o FormData do DOM só aceita Blob/File.
+    const blob = await (await fetch(uri)).blob();
     const extension = blob.type === "image/png" ? "png" : "jpg";
     form.append("foto", blob, `foto.${extension}`);
   } else {
-    const filename = photoUri.split("/").pop() ?? "foto.jpg";
+    const filename = uri.split("/").pop() ?? "foto.jpg";
     const extension = filename.split(".").pop()?.toLowerCase();
     const mimeType = extension === "png" ? "image/png" : "image/jpeg";
     // @ts-expect-error RN aceita esse formato de arquivo em FormData, mas o tipo padrão do DOM não.
-    form.append("foto", { uri: photoUri, name: filename, type: mimeType });
+    form.append("foto", { uri, name: filename, type: mimeType });
   }
 
   let response: Response;

@@ -11,6 +11,7 @@ import {
   deleteEquipment,
   getEquipment,
   listActiveLoans,
+  resolvePhotoUrl,
   updateEquipmentStatus,
   type Equipment,
   type EquipmentStatus,
@@ -111,6 +112,8 @@ export default function DetalheDoEquipamento() {
   const [pickerVisible, setPickerVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Guarda a URL que falhou ao carregar, para cair no ícone padrão sem tentar de novo.
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
   const requestKey = `${equipmentId}|${version}`;
   const loading = result?.key !== requestKey && !result?.equipment;
@@ -267,6 +270,10 @@ export default function DetalheDoEquipamento() {
     }
   }
 
+  const photoUrl = resolvePhotoUrl(equipment?.fotoUrl);
+  const photoFailed = failedPhotoUrl !== null && failedPhotoUrl === photoUrl;
+  const setPhotoFailed = () => setFailedPhotoUrl(photoUrl);
+
   const badge = equipment ? statusBadge(equipment, loan, scheme) : null;
   const subtitle = equipment
     ? [equipment.categoria, equipment.laboratorio].filter(Boolean).join(" · ") || equipment.codigo
@@ -297,14 +304,25 @@ export default function DetalheDoEquipamento() {
         ) : (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <View style={[styles.heroCard, cardStyle]}>
-              <View
-                style={[
-                  styles.heroIconBox,
-                  { backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(111,77,232,0.08)" },
-                ]}
-              >
-                <Image source={img.item} style={styles.heroIcon} />
-              </View>
+              {photoUrl && !photoFailed ? (
+                <Image
+                  source={{ uri: photoUrl }}
+                  style={styles.heroPhoto}
+                  contentFit="cover"
+                  transition={150}
+                  onError={setPhotoFailed}
+                  accessibilityLabel={`Foto de ${equipment.nome}`}
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.heroIconBox,
+                    { backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "rgba(111,77,232,0.08)" },
+                  ]}
+                >
+                  <Image source={img.item} style={styles.heroIcon} />
+                </View>
+              )}
               <Text style={[styles.heroTitle, { color: colors.title }]} numberOfLines={2}>
                 {equipment.nome}
               </Text>
@@ -609,6 +627,11 @@ const styles = StyleSheet.create({
   heroIcon: {
     width: 32,
     height: 32,
+  },
+  heroPhoto: {
+    width: "100%",
+    height: 180,
+    borderRadius: 18,
   },
   heroTitle: {
     fontFamily: fonts.semiBold,

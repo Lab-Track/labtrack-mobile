@@ -14,7 +14,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
 import { BottomNavBar } from "@/components/bottom-nav-bar";
-import { ApiError, listEquipment, type Equipment, type EquipmentStatus } from "@/lib/api";
+import { ApiError, listEquipment, resolvePhotoUrl, type Equipment, type EquipmentStatus } from "@/lib/api";
+import { EQUIPMENT_STATUS_COLORS } from "@/theme/equipment-status";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
 
@@ -48,11 +49,11 @@ const STATUS_CONFIG: Record<
   EquipmentStatus,
   { label: string; color: string; background: string; dot?: typeof dotAvailable }
 > = {
-  DISPONIVEL: { label: "Disponível", color: "#00b226", background: "rgba(0,178,38,0.15)", dot: dotAvailable },
-  EMPRESTADO: { label: "Emprestado", color: "#6f4de8", background: "rgba(111,77,232,0.15)", dot: dotBorrowed },
-  MANUTENCAO: { label: "Manutenção", color: "#d1891a", background: "rgba(209,137,26,0.15)" },
-  DANIFICADO: { label: "Danificado", color: "#e54738", background: "rgba(229,71,56,0.15)" },
-  INATIVO: { label: "Inativo", color: "#969696", background: "rgba(150,150,150,0.15)" },
+  DISPONIVEL: { label: "Disponível", color: EQUIPMENT_STATUS_COLORS.DISPONIVEL, background: "rgba(0,178,38,0.15)", dot: dotAvailable },
+  EMPRESTADO: { label: "Emprestado", color: EQUIPMENT_STATUS_COLORS.EMPRESTADO, background: "rgba(111,77,232,0.15)", dot: dotBorrowed },
+  MANUTENCAO: { label: "Manutenção", color: EQUIPMENT_STATUS_COLORS.MANUTENCAO, background: "rgba(209,137,26,0.15)" },
+  DANIFICADO: { label: "Danificado", color: EQUIPMENT_STATUS_COLORS.DANIFICADO, background: "rgba(229,71,56,0.15)" },
+  INATIVO: { label: "Inativo", color: EQUIPMENT_STATUS_COLORS.INATIVO, background: "rgba(150,150,150,0.15)" },
 };
 
 const FILTERS: { key: EquipmentStatus | "ALL"; label: string }[] = [
@@ -60,6 +61,8 @@ const FILTERS: { key: EquipmentStatus | "ALL"; label: string }[] = [
   { key: "DISPONIVEL", label: "Disponíveis" },
   { key: "EMPRESTADO", label: "Emprestados" },
   { key: "MANUTENCAO", label: "Manutenção" },
+  { key: "DANIFICADO", label: "Danificados" },
+  { key: "INATIVO", label: "Inativos" },
 ];
 
 export default function Equipamentos() {
@@ -254,6 +257,7 @@ function EquipmentCard({
 }) {
   const status = STATUS_CONFIG[item.status];
   const subtitle = item.qtdTotal > 1 ? `${item.qtdTotal} un. · ${item.qtdDisponivel} disp.` : item.codigo;
+  const photoUrl = resolvePhotoUrl(item.fotoUrl);
 
   return (
     <Pressable
@@ -263,7 +267,17 @@ function EquipmentCard({
       }
       accessibilityRole="button"
     >
-      <Image source={img.item} style={styles.itemIcon} />
+      {photoUrl ? (
+        <Image
+          source={{ uri: photoUrl }}
+          placeholder={img.item}
+          style={[styles.itemIcon, styles.itemPhoto]}
+          contentFit="cover"
+          recyclingKey={String(item.id)}
+        />
+      ) : (
+        <Image source={img.item} style={styles.itemIcon} />
+      )}
       <View style={styles.itemInfo}>
         <Text style={[styles.itemName, { color: colors.title }]} numberOfLines={1}>
           {item.nome}
@@ -396,6 +410,9 @@ const styles = StyleSheet.create({
   itemIcon: {
     width: 40,
     height: 40,
+  },
+  itemPhoto: {
+    borderRadius: 10,
   },
   itemInfo: {
     flex: 1,

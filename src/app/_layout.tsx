@@ -11,6 +11,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 
 import { SessionProvider, useSession } from "@/auth/session";
+import { ThemePreferenceProvider, useThemePreference } from "@/theme/theme-preference";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -27,15 +28,18 @@ export default function RootLayout() {
   }
 
   return (
-    <SessionProvider>
-      <StatusBar style="auto" />
-      <RootNavigator />
-    </SessionProvider>
+    <ThemePreferenceProvider>
+      <SessionProvider>
+        <RootNavigator />
+      </SessionProvider>
+    </ThemePreferenceProvider>
   );
 }
 
 function RootNavigator() {
-  const { session, isLoading } = useSession();
+  const { session, isLoading: sessionLoading } = useSession();
+  const { scheme, isLoading: themeLoading } = useThemePreference();
+  const isLoading = sessionLoading || themeLoading;
 
   useEffect(() => {
     if (!isLoading) SplashScreen.hide();
@@ -46,13 +50,17 @@ function RootNavigator() {
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!!session}>
-        <Stack.Screen name="(app)" />
-      </Stack.Protected>
-      <Stack.Protected guard={!session}>
-        <Stack.Screen name="login" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      {/* Segue o tema do app, que pode ser diferente do tema do aparelho. */}
+      <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={!!session}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+        <Stack.Protected guard={!session}>
+          <Stack.Screen name="login" />
+        </Stack.Protected>
+      </Stack>
+    </>
   );
 }
