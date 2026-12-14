@@ -6,10 +6,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
 import { BottomNavBar } from "@/components/bottom-nav-bar";
+import { DonutChart } from "@/components/donut-chart";
+import { ThemeToggleIcon } from "@/components/theme-toggle-icon";
 import { ApiError, listActiveLoans, listEquipment } from "@/lib/api";
 import { isOverdue } from "@/lib/loans";
 import { palette } from "@/theme/colors";
+import { EQUIPMENT_STATUS_COLORS } from "@/theme/equipment-status";
 import { fonts } from "@/theme/fonts";
+import { useThemePreference } from "@/theme/theme-preference";
 import { useTheme } from "@/theme/use-theme";
 
 const assets = {
@@ -20,8 +24,6 @@ const assets = {
     borrowed: require("@/assets/images/menu/icon-borrowed-dark.png"),
     returns: require("@/assets/images/menu/icon-returns-dark.svg"),
     pending: require("@/assets/images/menu/icon-pending-dark.svg"),
-    chart: require("@/assets/images/menu/chart-dark.svg"),
-    dotAvailable: require("@/assets/images/menu/dot-available-dark.svg"),
   },
   light: {
     decor: require("@/assets/images/menu/decor-light.svg"),
@@ -30,22 +32,18 @@ const assets = {
     borrowed: require("@/assets/images/menu/icon-borrowed-light.svg"),
     returns: require("@/assets/images/menu/icon-returns-light.svg"),
     pending: require("@/assets/images/menu/icon-pending-light.svg"),
-    chart: require("@/assets/images/menu/chart-light.svg"),
-    dotAvailable: require("@/assets/images/menu/dot-available-light.svg"),
   },
 };
 
-// Independentes de tema no protótipo.
+// Independente de tema no protótipo.
 const swapIcon = require("@/assets/images/menu/icon-swap.svg");
-const dotBorrowed = require("@/assets/images/menu/dot-borrowed.svg");
-const dotMaintenance = require("@/assets/images/menu/dot-maintenance.svg");
-const dotInactive = require("@/assets/images/menu/dot-inactive.svg");
 
 type Summary = {
   cadastrados: number;
   disponiveis: number;
   emprestados: number;
   manutencao: number;
+  danificados: number;
   inativos: number;
   // RF04/RN05: empréstimos com prazo vencido, mesma regra da tela de Alertas.
   emAtraso: number;
@@ -56,12 +54,14 @@ const EMPTY_SUMMARY: Summary = {
   disponiveis: 0,
   emprestados: 0,
   manutencao: 0,
+  danificados: 0,
   inativos: 0,
   emAtraso: 0,
 };
 
 export default function MenuPrincipal() {
   const { scheme, colors } = useTheme();
+  const { toggleScheme } = useThemePreference();
   const { session } = useSession();
   const img = assets[scheme];
   const isDark = scheme === "dark";
@@ -71,11 +71,12 @@ export default function MenuPrincipal() {
   const summary = result?.summary ?? EMPTY_SUMMARY;
   const error = result?.error ?? null;
 
-  const situation: { key: string; label: string; value: number; dot: number | null }[] = [
-    { key: "available", label: "Disponíveis", value: summary.disponiveis, dot: null },
-    { key: "borrowed", label: "Emprestados", value: summary.emprestados, dot: dotBorrowed },
-    { key: "maintenance", label: "Manutenção", value: summary.manutencao, dot: dotMaintenance },
-    { key: "inactive", label: "Inativos", value: summary.inativos, dot: dotInactive },
+  const situation = [
+    { key: "available", label: "Disponíveis", value: summary.disponiveis, color: EQUIPMENT_STATUS_COLORS.DISPONIVEL },
+    { key: "borrowed", label: "Emprestados", value: summary.emprestados, color: EQUIPMENT_STATUS_COLORS.EMPRESTADO },
+    { key: "maintenance", label: "Manutenção", value: summary.manutencao, color: EQUIPMENT_STATUS_COLORS.MANUTENCAO },
+    { key: "damaged", label: "Danificados", value: summary.danificados, color: EQUIPMENT_STATUS_COLORS.DANIFICADO },
+    { key: "inactive", label: "Inativos", value: summary.inativos, color: EQUIPMENT_STATUS_COLORS.INATIVO },
   ];
 
   // Busca ao focar a tela, pra refletir empréstimos/devoluções feitos em outras telas.
@@ -89,10 +90,11 @@ export default function MenuPrincipal() {
         listEquipment(session.token, { status: "DISPONIVEL", size: 1 }),
         listEquipment(session.token, { status: "EMPRESTADO", size: 1 }),
         listEquipment(session.token, { status: "MANUTENCAO", size: 1 }),
+        listEquipment(session.token, { status: "DANIFICADO", size: 1 }),
         listEquipment(session.token, { status: "INATIVO", size: 1 }),
         listActiveLoans(session.token),
       ])
-        .then(([total, disponivel, emprestado, manutencao, inativo, loans]) => {
+        .then(([total, disponivel, emprestado, manutencao, danificado, inativo, loans]) => {
           if (cancelled) return;
           setResult({
             summary: {
@@ -100,6 +102,7 @@ export default function MenuPrincipal() {
               disponiveis: disponivel.totalElements,
               emprestados: emprestado.totalElements,
               manutencao: manutencao.totalElements,
+              danificados: danificado.totalElements,
               inativos: inativo.totalElements,
               emAtraso: loans.filter(isOverdue).length,
             },
@@ -126,6 +129,14 @@ export default function MenuPrincipal() {
     !isDark && styles.cardShadow,
   ];
 
+  const headerButtonStyle = [
+    styles.headerButton,
+    isDark
+      ? { backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)" }
+      : { backgroundColor: "#ffffff" },
+    !isDark && styles.cardShadow,
+  ];
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <Image source={img.decor} style={styles.decor} contentFit="fill" />
@@ -134,13 +145,15 @@ export default function MenuPrincipal() {
         <View style={styles.header}>
           <Text style={[styles.headerTitle, { color: colors.title }]}>Início</Text>
           <Pressable
-            style={[
-              styles.syncButton,
-              isDark
-                ? { backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)" }
-                : { backgroundColor: "#ffffff" },
-              !isDark && styles.cardShadow,
-            ]}
+            style={headerButtonStyle}
+            onPress={toggleScheme}
+            accessibilityRole="button"
+            accessibilityLabel={isDark ? "Mudar para o tema claro" : "Mudar para o tema escuro"}
+          >
+            <ThemeToggleIcon name={isDark ? "sun" : "moon"} size={18} color={isDark ? "#a78bff" : palette.primary} />
+          </Pressable>
+          <Pressable
+            style={headerButtonStyle}
             accessibilityRole="button"
             accessibilityLabel="Status de sincronização"
           >
@@ -217,17 +230,17 @@ export default function MenuPrincipal() {
               </Text>
 
               <View style={[cardStyle, styles.chartCard]}>
-                <Image
-                  source={img.chart}
-                  style={isDark ? styles.chartImageDark : styles.chartImageLight}
+                <DonutChart
+                  segments={situation}
+                  size={104}
+                  strokeWidth={18}
+                  trackColor={isDark ? "rgba(255,255,255,0.07)" : "rgba(15,23,42,0.07)"}
+                  accessibilityLabel={`Equipamentos por situação: ${situation.map((item) => `${item.label} ${item.value}`).join(", ")}`}
                 />
                 <View style={styles.legend}>
                   {situation.map((item) => (
                     <View key={item.key} style={styles.legendRow}>
-                      <Image
-                        source={item.dot ?? img.dotAvailable}
-                        style={styles.legendDot}
-                      />
+                      <View style={[styles.legendDot, { backgroundColor: item.color }]} />
                       <Text style={[styles.legendLabel, { color: colors.subtitle }]}>
                         {item.label}
                       </Text>
@@ -310,6 +323,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 10,
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 20,
@@ -319,7 +333,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     fontSize: 17,
   },
-  syncButton: {
+  headerButton: {
     width: 40,
     height: 40,
     borderRadius: 999,
@@ -407,14 +421,6 @@ const styles = StyleSheet.create({
     gap: 16,
     padding: 18,
   },
-  chartImageDark: {
-    width: 100,
-    height: 100,
-  },
-  chartImageLight: {
-    width: 104,
-    height: 104,
-  },
   legend: {
     flex: 1,
     gap: 10,
@@ -427,6 +433,7 @@ const styles = StyleSheet.create({
   legendDot: {
     width: 8,
     height: 8,
+    borderRadius: 4,
   },
   legendLabel: {
     flex: 1,
