@@ -24,6 +24,9 @@ const assets = {
 };
 const saveIcon = require("@/assets/images/foto-estado/icon-register.svg");
 
+/** A API exige o laboratório, mas todos os equipamentos ficam no mesmo; por isso não há campo na tela. */
+const DEFAULT_LABORATORY = "Fábrica de Inovação";
+
 const INITIAL_STATUSES: { key: EquipmentStatus; label: string }[] = [
   { key: "DISPONIVEL", label: "Disponível" },
   { key: "MANUTENCAO", label: "Manutenção" },
@@ -38,7 +41,6 @@ export default function CadastrarEquipamento() {
 
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [laboratory, setLaboratory] = useState("");
   const [quantityText, setQuantityText] = useState("1");
   const [status, setStatus] = useState<EquipmentStatus>("DISPONIVEL");
 
@@ -63,7 +65,6 @@ export default function CadastrarEquipamento() {
     const next: Record<string, string> = {};
     if (!photoUri) next.photo = "Adicione uma foto de identificação.";
     if (!name.trim()) next.name = "Informe o nome do equipamento.";
-    if (!laboratory.trim()) next.laboratory = "Informe o laboratório.";
     const quantity = Number(quantityText);
     if (!Number.isInteger(quantity) || quantity < 1) next.quantity = "Quantidade deve ser pelo menos 1.";
     setErrors(next);
@@ -80,7 +81,7 @@ export default function CadastrarEquipamento() {
         name: name.trim(),
         identificationPhoto: fotoUrl,
         status,
-        laboratory: laboratory.trim(),
+        laboratory: DEFAULT_LABORATORY,
         quantity: Number(quantityText),
       });
       router.back();
@@ -141,16 +142,6 @@ export default function CadastrarEquipamento() {
               value={name}
               onChangeText={setName}
               placeholder="Ex: Dell Latitude 3420"
-              placeholderTextColor={colors.placeholder}
-            />
-          </Field>
-
-          <Field label="Laboratório" colors={colors} error={errors.laboratory}>
-            <TextInput
-              style={[inputStyle, styles.inputText, { color: colors.inputText }]}
-              value={laboratory}
-              onChangeText={setLaboratory}
-              placeholder="Ex: Laboratório de Eletrônica"
               placeholderTextColor={colors.placeholder}
             />
           </Field>
