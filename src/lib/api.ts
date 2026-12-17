@@ -1,7 +1,8 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { File } from "expo-file-system";
 import { Platform } from "react-native";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080";
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "https://labtrack-api-dev.fabitz.com.br";
 
 export type LoginResponse = {
   token: string;
@@ -25,7 +26,8 @@ export async function login(username: string, password: string): Promise<LoginRe
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ login: username, password }),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -77,7 +79,8 @@ export async function listEquipment(
     response = await fetch(`${API_URL}/api/equipment?${query.toString()}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -112,7 +115,8 @@ export async function listActiveLoans(token: string): Promise<Loan[]> {
     response = await fetch(`${API_URL}/api/loans`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -131,7 +135,8 @@ export async function getEquipment(token: string, id: number): Promise<Equipment
     response = await fetch(`${API_URL}/api/equipment/${id}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -155,7 +160,8 @@ export async function listProfessors(token: string): Promise<Professor[]> {
     response = await fetch(`${API_URL}/api/professors`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -206,7 +212,8 @@ export async function listStudents(
     response = await fetch(`${API_URL}/api/students?${query.toString()}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -229,7 +236,8 @@ export async function getStudentByRegistration(
     response = await fetch(`${API_URL}/api/students/${encodeURIComponent(registration)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -263,7 +271,8 @@ export async function createStudent(token: string, request: StudentRequest): Pro
         phone: request.phone,
       }),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -310,7 +319,8 @@ export async function getStudentActiveLoans(
       `${API_URL}/api/students/${encodeURIComponent(registration)}/active-loans`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -364,7 +374,8 @@ export async function uploadPhoto(token: string, photoUri: string): Promise<stri
   let uri: string;
   try {
     uri = await preparePhoto(photoUri);
-  } catch {
+  } catch (error) {
+    console.warn("[api] preparePhoto falhou, enviando original", error);
     // Se o processamento falhar, envia a original (a API continua validando o tamanho).
     uri = photoUri;
   }
@@ -376,11 +387,8 @@ export async function uploadPhoto(token: string, photoUri: string): Promise<stri
     const extension = blob.type === "image/png" ? "png" : "jpg";
     form.append("foto", blob, `foto.${extension}`);
   } else {
-    const filename = uri.split("/").pop() ?? "foto.jpg";
-    const extension = filename.split(".").pop()?.toLowerCase();
-    const mimeType = extension === "png" ? "image/png" : "image/jpeg";
-    // @ts-expect-error RN aceita esse formato de arquivo em FormData, mas o tipo padrão do DOM não.
-    form.append("foto", { uri, name: filename, type: mimeType });
+    // O fetch do Expo (SDK 58) não aceita { uri, name, type } no FormData: precisa de um File/Blob.
+    form.append("foto", new File(uri));
   }
 
   let response: Response;
@@ -390,7 +398,8 @@ export async function uploadPhoto(token: string, photoUri: string): Promise<stri
       headers: { Authorization: `Bearer ${token}` },
       body: form,
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -440,7 +449,8 @@ export async function createLoan(token: string, request: LoanRequest): Promise<{
         })),
       }),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -478,7 +488,8 @@ export async function createEquipment(token: string, request: EquipmentRequest):
         qtdTotal: request.quantity,
       }),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -529,7 +540,8 @@ export async function returnLoan(
         observacoes: request.notes,
       }),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -576,7 +588,8 @@ export async function updateLoan(
         observacoes: request.notes,
       }),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -605,7 +618,8 @@ export async function updateEquipmentStatus(
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ status, motivo: reason }),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -634,7 +648,8 @@ export async function listEquipmentUnits(token: string, equipmentId: number): Pr
     response = await fetch(`${API_URL}/api/equipment/${equipmentId}/units`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -664,7 +679,8 @@ export async function updateUnitStatus(
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -687,7 +703,8 @@ export async function deleteEquipment(token: string, id: number): Promise<void> 
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
@@ -725,7 +742,8 @@ export async function getEquipmentHistory(
     response = await fetch(`${API_URL}/api/equipment/${id}/history?${query.toString()}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-  } catch {
+  } catch (error) {
+    console.warn(`[api] falha de rede em ${API_URL}`, error);
     throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
   }
 
