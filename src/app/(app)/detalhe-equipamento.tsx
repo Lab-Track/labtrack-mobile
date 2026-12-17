@@ -11,10 +11,12 @@ import {
   deleteEquipment,
   getEquipment,
   listActiveLoans,
+  listEquipmentUnits,
   resolvePhotoUrl,
-  updateEquipmentStatus,
+  updateUnitStatus,
   type Equipment,
   type EquipmentStatus,
+  type EquipmentUnit,
   type Loan,
 } from "@/lib/api";
 import {
@@ -49,7 +51,6 @@ const assets = {
   },
 };
 const swapIcon = require("@/assets/images/detalhe-equipamento/icon-swap.svg");
-const banIcon = require("@/assets/images/detalhe-equipamento/icon-ban.svg");
 const trashIcon = require("@/assets/images/detalhe-equipamento/icon-trash.svg");
 const radioOnIcon = require("@/assets/images/detalhe-equipamento/icon-radio-on.svg");
 
@@ -57,12 +58,21 @@ const radioOnIcon = require("@/assets/images/detalhe-equipamento/icon-radio-on.s
 const STATUS_OPTIONS: { key: EquipmentStatus; label: string }[] = [
   { key: "DISPONIVEL", label: "Disponível" },
   { key: "MANUTENCAO", label: "Manutenção" },
+  { key: "DANIFICADO", label: "Danificado" },
   { key: "INATIVO", label: "Inativo" },
 ];
 
 function red(scheme: "dark" | "light") {
   return scheme === "dark" ? "#e54738" : "#d13326";
 }
+
+const STATUS_BADGE: Record<EquipmentStatus, { label: string; color: string; background: string }> = {
+  DISPONIVEL: { label: "Disponível", color: "#00b226", background: "rgba(0,178,38,0.15)" },
+  EMPRESTADO: { label: "Emprestado", color: "#6f4de8", background: "rgba(111,77,232,0.15)" },
+  MANUTENCAO: { label: "Manutenção", color: "#d1891a", background: "rgba(209,137,26,0.15)" },
+  DANIFICADO: { label: "Danificado", color: "#e54738", background: "rgba(229,71,56,0.15)" },
+  INATIVO: { label: "Inativo", color: "#969696", background: "rgba(150,150,150,0.15)" },
+};
 
 // Atrasado/Disponível/Emprestado seguem o protótipo; os demais reaproveitam as cores da lista.
 function statusBadge(equipment: Equipment, loan: Loan | undefined, scheme: "dark" | "light") {
@@ -73,14 +83,7 @@ function statusBadge(equipment: Equipment, loan: Loan | undefined, scheme: "dark
       background: scheme === "dark" ? "rgba(229,71,56,0.15)" : "rgba(209,51,38,0.13)",
     };
   }
-  const config: Record<EquipmentStatus, { label: string; color: string; background: string }> = {
-    DISPONIVEL: { label: "Disponível", color: "#00b226", background: "rgba(0,178,38,0.15)" },
-    EMPRESTADO: { label: "Emprestado", color: "#6f4de8", background: "rgba(111,77,232,0.15)" },
-    MANUTENCAO: { label: "Manutenção", color: "#d1891a", background: "rgba(209,137,26,0.15)" },
-    DANIFICADO: { label: "Danificado", color: "#e54738", background: "rgba(229,71,56,0.15)" },
-    INATIVO: { label: "Inativo", color: "#969696", background: "rgba(150,150,150,0.15)" },
-  };
-  return config[equipment.status];
+  return STATUS_BADGE[equipment.status];
 }
 
 type Confirmation = {
@@ -103,10 +106,13 @@ export default function DetalheDoEquipamento() {
     key: string;
     equipment: Equipment | null;
     loans: Loan[];
+    // null = a API não devolveu as unidades (mostra aviso no cartão, o resto da tela segue).
+    units: EquipmentUnit[] | null;
     error: string | null;
   } | null>(null);
 
-  const [statusSheetVisible, setStatusSheetVisible] = useState(false);
+  // Unidade cujo status está sendo alterado na folha "Alterar status".
+  const [editingUnit, setEditingUnit] = useState<EquipmentUnit | null>(null);
   const [selectedStatus, setSelectedStatus] = useState<EquipmentStatus>("DISPONIVEL");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
@@ -119,6 +125,7 @@ export default function DetalheDoEquipamento() {
   const loading = result?.key !== requestKey && !result?.equipment;
   const equipment = result?.equipment ?? null;
   const loans = result?.loans ?? [];
+  const units = result?.units ?? null;
   const loan = loans[0];
   const loadError = result?.key === requestKey ? result.error : null;
 
@@ -128,11 +135,25 @@ export default function DetalheDoEquipamento() {
       if (!session || !equipmentId) return;
       let cancelled = false;
 
-      Promise.all([getEquipment(session.token, Number(equipmentId)), listActiveLoans(session.token)])
-        .then(([item, activeLoans]) => {
+      Promise.all([
+        getEquipment(session.token, Number(equipmentId)),
+        listActiveLoans(session.token),
+        listEquipmentUnits(session.token, Number(equipmentId)).catch((e) => {
+          // Sessão expirada vale pra tela toda; outro erro só esconde as unidades.
+          if (e instanceof ApiError && e.status === 401) throw e;
+          return null;
+        }),
+      ])
+        .then(([item, activeLoans, itemUnits]) => {
           if (cancelled) return;
           const byName = groupLoansByEquipmentName(activeLoans);
-          setResult({ key: requestKey, equipment: item, loans: loansForEquipment(byName, item.nome), error: null });
+          setResult({
+            key: requestKey,
+            equipment: item,
+            loans: loansForEquipment(byName, item.nome),
+            units: itemUnits,
+            error: null,
+          });
         })
         .catch((e) => {
           if (cancelled) return;
@@ -140,6 +161,7 @@ export default function DetalheDoEquipamento() {
             key: requestKey,
             equipment: prev?.equipment ?? null,
             loans: prev?.loans ?? [],
+            units: prev?.units ?? null,
             error: e instanceof ApiError ? e.message : "Erro ao carregar o equipamento.",
           }));
         });
@@ -150,28 +172,28 @@ export default function DetalheDoEquipamento() {
     }, [session, equipmentId, requestKey]),
   );
 
-  function openStatusSheet() {
-    if (!equipment) return;
+  function openUnitSheet(unit: EquipmentUnit) {
     setActionError(null);
-    setSelectedStatus(STATUS_OPTIONS.some((o) => o.key === equipment.status) ? equipment.status : "DISPONIVEL");
-    setStatusSheetVisible(true);
+    setSelectedStatus(STATUS_OPTIONS.some((o) => o.key === unit.status) ? unit.status : "DISPONIVEL");
+    setEditingUnit(unit);
   }
 
   async function saveStatus() {
-    if (!session || !equipment) return;
-    if (selectedStatus === equipment.status) {
-      setStatusSheetVisible(false);
+    if (!session || !equipment || !editingUnit) return;
+    if (selectedStatus === editingUnit.status) {
+      setEditingUnit(null);
       return;
     }
     setBusy(true);
     setActionError(null);
     try {
-      await updateEquipmentStatus(session.token, equipment.id, selectedStatus);
-      setStatusSheetVisible(false);
+      await updateUnitStatus(session.token, equipment.id, editingUnit.id, selectedStatus);
+      setEditingUnit(null);
+      // Recarrega tudo: o status e a disponibilidade do equipamento são recalculados pela API.
       setVersion((v) => v + 1);
     } catch (e) {
-      setStatusSheetVisible(false);
-      setActionError(e instanceof ApiError ? e.message : "Erro ao alterar o status.");
+      setEditingUnit(null);
+      setActionError(e instanceof ApiError ? e.message : "Erro ao alterar o status da unidade.");
     } finally {
       setBusy(false);
     }
@@ -190,23 +212,6 @@ export default function DetalheDoEquipamento() {
     } finally {
       setBusy(false);
     }
-  }
-
-  function askInactivate() {
-    if (!session || !equipment) return;
-    const token = session.token;
-    const id = equipment.id;
-    setActionError(null);
-    setConfirmation({
-      title: "Inativar equipamento?",
-      body: "Ele deixa de aparecer como disponível para empréstimo. Dá para reativar depois em Alterar status.",
-      confirmLabel: "Inativar",
-      danger: false,
-      run: async () => {
-        await updateEquipmentStatus(token, id, "INATIVO");
-        setVersion((v) => v + 1);
-      },
-    });
   }
 
   function askDelete() {
@@ -242,7 +247,6 @@ export default function DetalheDoEquipamento() {
   const divider = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.07)";
 
   const hasActiveLoan = loans.length > 0;
-  const canChangeStatus = !!equipment && !hasActiveLoan && equipment.status !== "EMPRESTADO";
 
   const rows: { label: string; value: string; color?: string }[] = [];
   if (equipment) {
@@ -357,16 +361,53 @@ export default function DetalheDoEquipamento() {
             {!!loadError && <Text style={[styles.errorText, { color: colors.error }]}>{loadError}</Text>}
             {!!actionError && <Text style={[styles.errorText, { color: colors.error }]}>{actionError}</Text>}
 
-            {canChangeStatus && (
-              <Pressable
-                style={[styles.button, secondaryButtonStyle]}
-                onPress={openStatusSheet}
-                accessibilityRole="button"
-              >
+            {/* Status por unidade: mudar 1 unidade não afeta as outras (igual ao painel web). */}
+            <View style={[styles.unitsCard, cardStyle]}>
+              <View style={styles.unitsHeader}>
                 <Image source={img.status} style={styles.icon16} />
-                <Text style={[styles.buttonLabel, { color: colors.title }]}>Alterar status</Text>
-              </Pressable>
-            )}
+                <Text style={[styles.unitsTitle, { color: colors.title }]}>Status por unidade</Text>
+              </View>
+              <Text style={[styles.unitsHint, { color: labelColor }]}>
+                {equipment.qtdTotal === 1
+                  ? "Toque na unidade para alterar o status."
+                  : `Cada uma das ${equipment.qtdTotal} unidades tem seu próprio status. Toque numa unidade para alterar.`}
+              </Text>
+              {units === null ? (
+                <Text style={[styles.errorText, { color: colors.error }]}>
+                  Não foi possível carregar as unidades.
+                </Text>
+              ) : (
+                units.map((unit, index) => {
+                  const unitBadge = STATUS_BADGE[unit.status];
+                  const borrowed = unit.status === "EMPRESTADO";
+                  return (
+                    <Pressable
+                      key={unit.id}
+                      style={[
+                        styles.unitRow,
+                        index < units.length - 1 && { borderBottomWidth: 1, borderBottomColor: divider },
+                      ]}
+                      onPress={() => openUnitSheet(unit)}
+                      disabled={borrowed}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Unidade ${unit.unitNumber}: ${unitBadge.label}${borrowed ? ". Devolva para mudar o status" : ""}`}
+                    >
+                      <Text style={[styles.unitLabel, { color: colors.title }]}>Unidade #{unit.unitNumber}</Text>
+                      <View style={styles.unitRight}>
+                        {borrowed && (
+                          <Text style={[styles.unitNote, { color: labelColor }]}>Devolva para mudar</Text>
+                        )}
+                        <View style={[styles.badge, styles.unitBadge, { backgroundColor: unitBadge.background }]}>
+                          <View style={[styles.badgeDot, { backgroundColor: unitBadge.color }]} />
+                          <Text style={[styles.badgeLabel, { color: unitBadge.color }]}>{unitBadge.label}</Text>
+                        </View>
+                        {!borrowed && <Text style={[styles.unitChevron, { color: labelColor }]}>›</Text>}
+                      </View>
+                    </Pressable>
+                  );
+                })
+              )}
+            </View>
 
             <View style={styles.buttonRow}>
               <Pressable
@@ -420,17 +461,6 @@ export default function DetalheDoEquipamento() {
               </Pressable>
             )}
 
-            {canChangeStatus && equipment.status !== "INATIVO" && (
-              <Pressable
-                style={[styles.button, styles.warningButton]}
-                onPress={askInactivate}
-                accessibilityRole="button"
-              >
-                <Image source={banIcon} style={styles.icon15} />
-                <Text style={[styles.buttonLabel, { color: "#b4740e" }]}>Inativar equipamento</Text>
-              </Pressable>
-            )}
-
             {!hasActiveLoan && (
               <Pressable style={[styles.button, styles.dangerButton]} onPress={askDelete} accessibilityRole="button">
                 <Image source={trashIcon} style={styles.icon15} />
@@ -443,17 +473,19 @@ export default function DetalheDoEquipamento() {
 
       {/* M10. Alterar status */}
       <Modal
-        visible={statusSheetVisible}
+        visible={editingUnit !== null}
         transparent
         animationType="slide"
-        onRequestClose={() => setStatusSheetVisible(false)}
+        onRequestClose={() => setEditingUnit(null)}
       >
         <Pressable
           style={[styles.sheetOverlay, { backgroundColor: isDark ? "rgba(0,0,0,0.4)" : "rgba(0,0,0,0.35)" }]}
-          onPress={() => !busy && setStatusSheetVisible(false)}
+          onPress={() => !busy && setEditingUnit(null)}
         >
           <Pressable style={[styles.sheet, isDark ? { backgroundColor: "#171a30" } : styles.sheetLight]}>
-            <Text style={[styles.sheetTitle, { color: colors.title }]}>Alterar status do equipamento</Text>
+            <Text style={[styles.sheetTitle, { color: colors.title }]}>
+              Alterar status da unidade #{editingUnit?.unitNumber}
+            </Text>
             <View style={styles.sheetOptions} accessibilityRole="radiogroup">
               {STATUS_OPTIONS.map((option) => {
                 const active = option.key === selectedStatus;
@@ -486,7 +518,7 @@ export default function DetalheDoEquipamento() {
                     ? { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.16)" }
                     : { backgroundColor: "#ededed", borderColor: "rgba(15,23,42,0.12)" },
                 ]}
-                onPress={() => setStatusSheetVisible(false)}
+                onPress={() => setEditingUnit(null)}
                 disabled={busy}
               >
                 <Text style={[styles.modalButtonLabel, { color: colors.title }]}>Cancelar</Text>
@@ -698,10 +730,55 @@ const styles = StyleSheet.create({
   primaryButton: {
     backgroundColor: "#6f4de8",
   },
-  warningButton: {
-    backgroundColor: "rgba(180,116,14,0.1)",
-    borderWidth: 1,
-    borderColor: "rgba(180,116,14,0.3)",
+  unitsCard: {
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 6,
+  },
+  unitsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  unitsTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+  },
+  unitsHint: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  unitRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 48,
+    gap: 10,
+  },
+  unitLabel: {
+    flexShrink: 0,
+    fontFamily: fonts.medium,
+    fontSize: 13,
+  },
+  unitRight: {
+    flexShrink: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  unitNote: {
+    fontFamily: fonts.regular,
+    fontSize: 11,
+  },
+  unitBadge: {
+    paddingVertical: 4,
+  },
+  unitChevron: {
+    fontSize: 20,
+    lineHeight: 22,
   },
   dangerButton: {
     backgroundColor: "rgba(209,51,38,0.1)",
