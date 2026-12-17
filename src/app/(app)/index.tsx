@@ -1,12 +1,13 @@
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
 import { BottomNavBar } from "@/components/bottom-nav-bar";
 import { DonutChart } from "@/components/donut-chart";
+import { LogoutIcon } from "@/components/logout-icon";
 import { ThemeToggleIcon } from "@/components/theme-toggle-icon";
 import { ApiError, listActiveLoans, listEquipment } from "@/lib/api";
 import { isOverdue } from "@/lib/loans";
@@ -45,6 +46,9 @@ type Summary = {
   manutencao: number;
   danificados: number;
   inativos: number;
+  // Empréstimos em andamento, como o "Emprestados agora" do web. Não dá pra usar o status
+  // EMPRESTADO: item com várias unidades continua DISPONIVEL enquanto sobrar unidade.
+  emprestimosAtivos: number;
   // RF04/RN05: empréstimos com prazo vencido, mesma regra da tela de Alertas.
   emAtraso: number;
 };
@@ -56,13 +60,15 @@ const EMPTY_SUMMARY: Summary = {
   manutencao: 0,
   danificados: 0,
   inativos: 0,
+  emprestimosAtivos: 0,
   emAtraso: 0,
 };
 
 export default function MenuPrincipal() {
   const { scheme, colors } = useTheme();
   const { toggleScheme } = useThemePreference();
-  const { session } = useSession();
+  const { session, signOut } = useSession();
+  const [logoutVisible, setLogoutVisible] = useState(false);
   const img = assets[scheme];
   const isDark = scheme === "dark";
 
@@ -104,6 +110,7 @@ export default function MenuPrincipal() {
               manutencao: manutencao.totalElements,
               danificados: danificado.totalElements,
               inativos: inativo.totalElements,
+              emprestimosAtivos: loans.length,
               emAtraso: loans.filter(isOverdue).length,
             },
             error: null,
@@ -159,6 +166,14 @@ export default function MenuPrincipal() {
           >
             <Image source={img.sync} style={styles.syncIcon} />
           </Pressable>
+          <Pressable
+            style={headerButtonStyle}
+            onPress={() => setLogoutVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Sair da conta"
+          >
+            <LogoutIcon size={18} color={isDark ? "#a78bff" : palette.primary} />
+          </Pressable>
         </View>
 
         <ScrollView
@@ -198,8 +213,8 @@ export default function MenuPrincipal() {
                   isDark={isDark}
                   icon={img.borrowed}
                   iconSize={{ width: 24, height: 24 }}
-                  value={summary.emprestados}
-                  label="Equipamentos emprestados"
+                  value={summary.emprestimosAtivos}
+                  label="Emprestados agora"
                   titleColor={colors.title}
                   subtitleColor={colors.subtitle}
                 />
@@ -264,6 +279,40 @@ export default function MenuPrincipal() {
       </SafeAreaView>
 
       <BottomNavBar active="home" />
+
+      {/* Confirmação de saída — segue o visual da confirmação de exclusão do detalhe. */}
+      <Modal visible={logoutVisible} transparent animationType="fade" onRequestClose={() => setLogoutVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: isDark ? "#171a30" : colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.title }]}>Sair da conta?</Text>
+            <Text style={[styles.modalBody, { color: isDark ? "rgba(255,255,255,0.6)" : colors.subtitle }]}>
+              Você vai precisar entrar de novo com seu usuário e senha.
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable
+                style={[
+                  styles.modalButtonSecondary,
+                  isDark
+                    ? { backgroundColor: "rgba(255,255,255,0.06)", borderColor: "rgba(255,255,255,0.16)" }
+                    : { borderColor: "rgba(15,23,42,0.16)" },
+                ]}
+                onPress={() => setLogoutVisible(false)}
+              >
+                <Text style={[styles.modalButtonLabel, { color: colors.title }]}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.modalButtonPrimary, { backgroundColor: "#d13326" }]}
+                onPress={() => {
+                  setLogoutVisible(false);
+                  signOut();
+                }}
+              >
+                <Text style={[styles.modalButtonLabel, { color: "#ffffff" }]}>Sair</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -343,6 +392,53 @@ const styles = StyleSheet.create({
   syncIcon: {
     width: 18,
     height: 18,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 340,
+    borderRadius: 20,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    gap: 12,
+  },
+  modalTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 15.5,
+  },
+  modalBody: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  modalButtonSecondary: {
+    flex: 1,
+    paddingVertical: 13,
+    borderRadius: 999,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalButtonPrimary: {
+    flex: 1,
+    paddingVertical: 13,
+    borderRadius: 999,
+    backgroundColor: "#6f4de8",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalButtonLabel: {
+    fontFamily: fonts.semiBold,
+    fontSize: 13,
   },
   content: {
     flex: 1,

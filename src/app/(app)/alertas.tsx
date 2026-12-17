@@ -1,12 +1,20 @@
 import { Image } from "expo-image";
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
 import { BottomNavBar } from "@/components/bottom-nav-bar";
-import { ApiError, getStudentByRegistration, listActiveLoans, type Loan } from "@/lib/api";
+import { WrenchIcon } from "@/components/wrench-icon";
+import {
+  ApiError,
+  getStudentByRegistration,
+  listActiveLoans,
+  listEquipment,
+  type Equipment,
+  type Loan,
+} from "@/lib/api";
 import { daysOverdue, isOverdue } from "@/lib/loans";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
@@ -25,6 +33,10 @@ const assets = {
     phone: require("@/assets/images/detalhe-equipamento/icon-phone-light.svg"),
   },
 };
+
+// Mesmo limite do painel web: a lista de equipamentos em manutenção costuma ser pequena.
+const MAINTENANCE_LIMIT = 50;
+const AMBER = "#d1891a";
 
 type AlertItem = {
   loanId: number;
@@ -66,7 +78,11 @@ export default function AlertasDeAtraso() {
   const img = assets[scheme];
   const isDark = scheme === "dark";
 
-  const [result, setResult] = useState<{ items: AlertItem[]; error: string | null } | null>(null);
+  const [result, setResult] = useState<{
+    items: AlertItem[];
+    maintenance: Equipment[];
+    error: string | null;
+  } | null>(null);
   const loading = result === null;
 
   useFocusEffect(
@@ -74,16 +90,21 @@ export default function AlertasDeAtraso() {
       if (!session) return;
       let cancelled = false;
 
-      listActiveLoans(session.token)
-        .then(async (loans) => {
+      // Mesmos alertas do painel web: devoluções atrasadas e equipamentos em manutenção.
+      Promise.all([
+        listActiveLoans(session.token),
+        listEquipment(session.token, { status: "MANUTENCAO", size: MAINTENANCE_LIMIT }),
+      ])
+        .then(async ([loans, maintenancePage]) => {
           const alerts = await buildAlerts(session.token, loans.filter(isOverdue));
-          if (!cancelled) setResult({ items: alerts, error: null });
+          if (!cancelled) setResult({ items: alerts, maintenance: maintenancePage.content, error: null });
         })
         .catch((e) => {
           if (cancelled) return;
           setResult({
             items: [],
-            error: e instanceof ApiError ? e.message : "Erro ao carregar alertas de atraso.",
+            maintenance: [],
+            error: e instanceof ApiError ? e.message : "Erro ao carregar os alertas.",
           });
         });
 
@@ -94,15 +115,22 @@ export default function AlertasDeAtraso() {
   );
 
   const items = result?.items ?? [];
+  const maintenance = result?.maintenance ?? [];
   const mutedText = isDark ? "rgba(255,255,255,0.5)" : "rgba(15,23,42,0.5)";
   const red = isDark ? "#e54738" : "#d13326";
   const cardStyle = isDark ? { backgroundColor: colors.card } : [{ backgroundColor: "#ffffff" }, styles.shadow];
 
   const subtitle = useMemo(() => {
     if (loading) return " ";
-    if (items.length === 0) return "Nenhuma devolução atrasada";
-    return `${items.length} ${items.length === 1 ? "devolução atrasada" : "devoluções atrasadas"}`;
-  }, [loading, items.length]);
+    const parts: string[] = [];
+    if (items.length > 0) {
+      parts.push(`${items.length} ${items.length === 1 ? "devolução atrasada" : "devoluções atrasadas"}`);
+    }
+    if (maintenance.length > 0) {
+      parts.push(`${maintenance.length} em manutenção`);
+    }
+    return parts.length > 0 ? parts.join(" · ") : "Nenhum alerta no momento";
+  }, [loading, items.length, maintenance.length]);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -110,7 +138,7 @@ export default function AlertasDeAtraso() {
 
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: colors.title }]}>Alertas de atraso</Text>
+          <Text style={[styles.headerTitle, { color: colors.title }]}>Alertas</Text>
           <Text style={[styles.headerSubtitle, { color: mutedText }]}>{subtitle}</Text>
         </View>
 
@@ -146,9 +174,45 @@ export default function AlertasDeAtraso() {
               ) : undefined
             }
             ListEmptyComponent={
-              <View style={styles.centerState}>
-                <Text style={[styles.emptyText, { color: mutedText }]}>Nenhuma devolução atrasada.</Text>
-              </View>
+              maintenance.length === 0 ? (
+                <View style={styles.centerState}>
+                  <Text style={[styles.emptyText, { color: mutedText }]}>Nenhum alerta no momento.</Text>
+                </View>
+              ) : undefined
+            }
+            ListFooterComponent={
+              maintenance.length > 0 ? (
+                <View style={[styles.section, items.length > 0 && styles.sectionSpaced]}>
+                  <Text style={[styles.sectionTitle, { color: colors.title }]}>Em manutenção</Text>
+                  {maintenance.map((equipment) => (
+                    <Pressable
+                      key={equipment.id}
+                      style={[styles.card, cardStyle]}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/detalhe-equipamento",
+                          params: { equipmentId: String(equipment.id) },
+                        })
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`${equipment.nome} está em manutenção. Abrir detalhe`}
+                    >
+                      <View style={[styles.itemIconCircle, { backgroundColor: "rgba(209,137,26,0.15)" }]}>
+                        <WrenchIcon size={18} color={AMBER} />
+                      </View>
+                      <View style={styles.cardInfo}>
+                        <Text style={[styles.studentName, { color: colors.title }]} numberOfLines={1}>
+                          Manutenção necessária
+                        </Text>
+                        <Text style={[styles.equipmentLine, { color: mutedText }]} numberOfLines={2}>
+                          {equipment.nome} está em manutenção
+                        </Text>
+                      </View>
+                      <Text style={[styles.chevron, { color: mutedText }]}>›</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : undefined
             }
             renderItem={({ item }) => (
               <View style={[styles.card, cardStyle]}>
@@ -340,6 +404,20 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+  },
+  section: {
+    gap: 12,
+  },
+  sectionSpaced: {
+    marginTop: 12,
+  },
+  sectionTitle: {
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+  },
+  chevron: {
+    fontSize: 22,
+    lineHeight: 24,
   },
   callIcon: {
     width: 14,

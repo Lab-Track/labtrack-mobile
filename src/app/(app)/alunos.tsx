@@ -1,12 +1,20 @@
 import { Image } from "expo-image";
-import { router } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useSession } from "@/auth/session";
 import { BottomNavBar } from "@/components/bottom-nav-bar";
-import { ApiError, getStudentActiveLoans, getStudentByRegistration, type ActiveLoan, type Student } from "@/lib/api";
+import {
+  ApiError,
+  getStudentActiveLoans,
+  getStudentByRegistration,
+  listStudents,
+  type ActiveLoan,
+  type Student,
+  type StudentSummary,
+} from "@/lib/api";
 import { formatDayMonth } from "@/lib/loans";
 import { fonts } from "@/theme/fonts";
 import { useTheme } from "@/theme/use-theme";
@@ -14,12 +22,14 @@ import { useTheme } from "@/theme/use-theme";
 const assets = {
   dark: {
     decor: require("@/assets/images/menu/decor-dark.svg"),
+    back: require("@/assets/images/dados-emprestimo/icon-back-dark.svg"),
     idCard: require("@/assets/images/alunos/icon-idcard-dark.svg"),
     reliability: require("@/assets/images/alunos/icon-reliability-dark.svg"),
     item: require("@/assets/images/equipamentos/icon-item-dark.svg"),
   },
   light: {
     decor: null,
+    back: require("@/assets/images/dados-emprestimo/icon-back-light.svg"),
     idCard: require("@/assets/images/alunos/icon-idcard-light.svg"),
     reliability: require("@/assets/images/alunos/icon-reliability-light.svg"),
     item: require("@/assets/images/equipamentos/icon-item-light.svg"),
@@ -31,6 +41,9 @@ const addIcon = require("@/assets/images/equipamentos/icon-add.svg");
 /** RN07: abaixo de 50% o aluno fica bloqueado para novos empréstimos. */
 const MIN_RELIABILITY = 50;
 const ITEM_STATUS_LOANED = "loaned";
+const PAGE_SIZE = 30;
+// Espera o técnico parar de digitar antes de buscar na API.
+const SEARCH_DEBOUNCE_MS = 350;
 
 type HeldItem = {
   key: string;
@@ -73,13 +86,26 @@ function heldItems(loans: ActiveLoan[]): HeldItem[] {
   return result.sort((a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime());
 }
 
-export default function ConsultaPorMatricula() {
+type StudentList = {
+  key: string;
+  items: StudentSummary[];
+  page: number;
+  last: boolean;
+  total: number;
+  error: string | null;
+};
+
+export default function Alunos() {
   const { scheme, colors } = useTheme();
   const { session } = useSession();
   const img = assets[scheme];
   const isDark = scheme === "dark";
 
   const [input, setInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [list, setList] = useState<StudentList | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Matrícula do aluno aberto; vazia mostra a lista.
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<{
     key: string;
@@ -116,8 +142,78 @@ export default function ConsultaPorMatricula() {
     };
   }, [session, query]);
 
-  function submit() {
-    setQuery(input.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(input.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [input]);
+
+  // Busca ao focar a tela, pra incluir alunos cadastrados em outra tela.
+  useFocusEffect(
+    useCallback(() => {
+      if (!session) return;
+      let cancelled = false;
+      const key = search;
+
+      listStudents(session.token, { search: key || undefined, size: PAGE_SIZE })
+        .then((page) => {
+          if (cancelled) return;
+          setList({ key, items: page.content, page: 0, last: page.last, total: page.totalElements, error: null });
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          setList({
+            key,
+            items: [],
+            page: 0,
+            last: true,
+            total: 0,
+            error: e instanceof ApiError ? e.message : "Erro ao carregar alunos.",
+          });
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }, [session, search]),
+  );
+
+  async function loadMore() {
+    if (!session || !list || list.last || loadingMore) return;
+    const key = list.key;
+    setLoadingMore(true);
+    try {
+      const page = await listStudents(session.token, { search: key || undefined, page: list.page + 1, size: PAGE_SIZE });
+      setList((prev) =>
+        prev && prev.key === key
+          ? { ...prev, items: [...prev.items, ...page.content], page: list.page + 1, last: page.last }
+          : prev,
+      );
+    } catch (e) {
+      setList((prev) =>
+        prev && prev.key === key
+          ? { ...prev, error: e instanceof ApiError ? e.message : "Erro ao carregar mais alunos." }
+          : prev,
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const listLoading = list?.key !== search;
+
+  // Botão voltar do Android fecha o aluno aberto em vez de sair da aba.
+  useEffect(() => {
+    if (!query) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setQuery("");
+      return true;
+    });
+    return () => subscription.remove();
+  }, [query]);
+
+  function searchNow() {
+    setQuery("");
+    setSearch(input.trim());
   }
 
   const mutedText = isDark ? "rgba(255,255,255,0.5)" : "rgba(15,23,42,0.5)";
@@ -137,43 +233,124 @@ export default function ConsultaPorMatricula() {
 
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: colors.title }]}>Consulta por matrícula</Text>
+          {!!query && (
+            <Pressable
+              onPress={() => setQuery("")}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Voltar para a lista de alunos"
+            >
+              <Image source={img.back} style={styles.backIcon} />
+            </Pressable>
+          )}
+          <Text style={[styles.headerTitle, { color: colors.title }]}>{query ? "Aluno" : "Alunos"}</Text>
         </View>
+
+        {!query && (
+          <View style={styles.searchArea}>
+            <View
+              style={[
+                styles.searchBar,
+                isDark
+                  ? { backgroundColor: colors.card, borderColor: "rgba(255,255,255,0.12)", borderWidth: 1 }
+                  : [{ backgroundColor: "#ffffff" }, styles.shadow],
+              ]}
+            >
+              <Image source={img.idCard} style={styles.icon16} />
+              <TextInput
+                style={[styles.searchInput, { color: colors.inputText }]}
+                placeholder="Buscar por nome ou matrícula"
+                placeholderTextColor={colors.placeholder}
+                value={input}
+                onChangeText={(text) => {
+                  setInput(text);
+                  setQuery("");
+                }}
+                onSubmitEditing={searchNow}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+              />
+              <Pressable onPress={searchNow} hitSlop={8} accessibilityRole="button" accessibilityLabel="Buscar">
+                <Image source={searchIcon} style={styles.icon16} />
+              </Pressable>
+            </View>
+          </View>
+        )}
 
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View
-            style={[
-              styles.searchBar,
-              isDark
-                ? { backgroundColor: colors.card, borderColor: "rgba(255,255,255,0.12)", borderWidth: 1 }
-                : [{ backgroundColor: "#ffffff" }, styles.shadow],
-            ]}
-          >
-            <Image source={img.idCard} style={styles.icon16} />
-            <TextInput
-              style={[styles.searchInput, { color: colors.inputText }]}
-              placeholder="Digite a matrícula do aluno"
-              placeholderTextColor={colors.placeholder}
-              value={input}
-              onChangeText={setInput}
-              onSubmitEditing={submit}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-            />
-            <Pressable onPress={submit} hitSlop={8} accessibilityRole="button" accessibilityLabel="Consultar">
-              <Image source={searchIcon} style={styles.icon16} />
-            </Pressable>
-          </View>
-
           {!query ? (
-            <Text style={[styles.stateText, { color: mutedText }]}>
-              Digite a matrícula para ver os dados do aluno e os equipamentos em mãos.
-            </Text>
+            listLoading && !list ? (
+              <ActivityIndicator color={colors.title} style={styles.loader} />
+            ) : list?.error && list.items.length === 0 ? (
+              <Text style={[styles.stateText, { color: colors.error }]}>{list.error}</Text>
+            ) : (
+              <>
+                <Text style={[styles.sectionTitle, { color: mutedText }]}>
+                  {listLoading
+                    ? "BUSCANDO..."
+                    : search
+                      ? `${list?.total ?? 0} ${list?.total === 1 ? "ALUNO ENCONTRADO" : "ALUNOS ENCONTRADOS"}`
+                      : `${list?.total ?? 0} ${list?.total === 1 ? "ALUNO CADASTRADO" : "ALUNOS CADASTRADOS"}`}
+                </Text>
+                {!listLoading && list?.items.length === 0 ? (
+                  <Text style={[styles.stateText, { color: mutedText }]}>
+                    {search ? `Nenhum aluno encontrado para "${search}".` : "Nenhum aluno cadastrado."}
+                  </Text>
+                ) : (
+                  list?.items.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      style={[styles.itemCard, cardStyle, listLoading && styles.stale]}
+                      onPress={() => setQuery(item.registrationNumber)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.name}, matrícula ${item.registrationNumber}${item.overdue ? ", com pendência" : ""}`}
+                    >
+                      <View style={styles.itemInfo}>
+                        <Text style={[styles.itemName, { color: colors.title }]} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <Text style={[styles.itemSubtitle, { color: mutedText }]} numberOfLines={1}>
+                          {[`Matrícula ${item.registrationNumber}`, item.professorName].filter(Boolean).join(" · ")}
+                        </Text>
+                      </View>
+                      {item.overdue ? (
+                        <View style={[styles.badge, { backgroundColor: redBackground }]}>
+                          <View style={[styles.badgeDot, { backgroundColor: red }]} />
+                          <Text style={[styles.badgeLabel, { color: red }]}>Pendência</Text>
+                        </View>
+                      ) : (
+                        <View style={[styles.badge, { backgroundColor: "rgba(0,178,38,0.15)" }]}>
+                          <View style={[styles.badgeDot, { backgroundColor: green }]} />
+                          <Text style={[styles.badgeLabel, { color: green }]}>Em dia</Text>
+                        </View>
+                      )}
+                    </Pressable>
+                  ))
+                )}
+                {!!list?.error && list.items.length > 0 && (
+                  <Text style={[styles.stateText, { color: colors.error }]}>{list.error}</Text>
+                )}
+                {!listLoading && list && !list.last && (
+                  <Pressable
+                    style={[styles.loadMore, cardStyle]}
+                    onPress={loadMore}
+                    disabled={loadingMore}
+                    accessibilityRole="button"
+                  >
+                    {loadingMore ? (
+                      <ActivityIndicator color={colors.title} />
+                    ) : (
+                      <Text style={[styles.loadMoreText, { color: colors.title }]}>Carregar mais</Text>
+                    )}
+                  </Pressable>
+                )}
+              </>
+            )
           ) : loading ? (
             <ActivityIndicator color={colors.title} style={styles.loader} />
           ) : current?.error ? (
@@ -309,6 +486,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 16,
@@ -320,7 +500,8 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 20,
     paddingTop: 4,
-    paddingBottom: 32,
+    // Espaço pro botão "+" não cobrir o último item.
+    paddingBottom: 96,
     gap: 14,
   },
   shadow: {
@@ -329,6 +510,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
+  },
+  searchArea: {
+    paddingHorizontal: 20,
+    paddingBottom: 14,
   },
   searchBar: {
     flexDirection: "row",
@@ -447,6 +632,23 @@ const styles = StyleSheet.create({
   itemSubtitle: {
     fontFamily: fonts.regular,
     fontSize: 10.5,
+  },
+  backIcon: {
+    width: 24,
+    height: 24,
+  },
+  stale: {
+    opacity: 0.5,
+  },
+  loadMore: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 13,
+    borderRadius: 14,
+  },
+  loadMoreText: {
+    fontFamily: fonts.semiBold,
+    fontSize: 12.5,
   },
   fab: {
     position: "absolute",

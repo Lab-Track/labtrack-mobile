@@ -178,6 +178,47 @@ export type Student = {
   registrationDate: string;
 };
 
+/** Aluno na listagem (GET /api/students). */
+export type StudentSummary = {
+  id: number;
+  name: string;
+  registrationNumber: string;
+  email: string;
+  phone: string | null;
+  reliabilityRate: number | null;
+  professorName: string | null;
+  overdue: boolean;
+  registrationDate: string;
+};
+
+/** Lista paginada, mais recentes primeiro. `search` busca por nome ou matrícula. A API aceita até 100 por página. */
+export async function listStudents(
+  token: string,
+  params: { search?: string; page?: number; size?: number } = {},
+): Promise<Page<StudentSummary>> {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  query.set("page", String(params.page ?? 0));
+  query.set("size", String(params.size ?? 30));
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/students?${query.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError("Erro ao carregar alunos. Tente novamente.", response.status);
+  }
+  return response.json();
+}
+
 /** Retorna null quando a matrícula não corresponde a nenhum aluno (não é um erro). */
 export async function getStudentByRegistration(
   token: string,
@@ -574,6 +615,65 @@ export async function updateEquipmentStatus(
   if (!response.ok) {
     throw new ApiError(
       await extractErrorMessage(response, "Erro ao alterar o status. Tente novamente."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+/** Uma unidade física do equipamento (1 por quantidade cadastrada), com status próprio. */
+export type EquipmentUnit = {
+  id: number;
+  unitNumber: number;
+  status: EquipmentStatus;
+};
+
+export async function listEquipmentUnits(token: string, equipmentId: number): Promise<EquipmentUnit[]> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/equipment/${equipmentId}/units`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao carregar as unidades do equipamento."),
+      response.status,
+    );
+  }
+  return response.json();
+}
+
+/** Altera o status de UMA unidade, sem mexer nas demais. O status do equipamento é recalculado pela API. */
+export async function updateUnitStatus(
+  token: string,
+  equipmentId: number,
+  unitId: number,
+  status: EquipmentStatus,
+): Promise<EquipmentUnit> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/equipment/${equipmentId}/units/${unitId}/status`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+  } catch {
+    throw new ApiError("Não foi possível conectar ao servidor. Verifique sua conexão.");
+  }
+
+  if (response.status === 401) {
+    throw new ApiError("Sessão expirada. Faça login novamente.", 401);
+  }
+  if (!response.ok) {
+    throw new ApiError(
+      await extractErrorMessage(response, "Erro ao alterar o status da unidade. Tente novamente."),
       response.status,
     );
   }
